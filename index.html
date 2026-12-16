@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gym Tracker</title>
+<meta name="description" content="Registra entrenamientos de gimnasio: series, pesos, repeticiones, récords, peso corporal y medidas.">
+<meta name="theme-color" content="#1f45d8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gym Tracker">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header><div class="in">
+  <div class="pswitch" id="hProf" aria-label="Perfiles"></div>
+  <h1 id="hTitle">Tu gym tracker</h1>
+  <p id="hSub">Cargando tus datos…</p>
+  <div class="stats" id="hStats"></div>
+  <svg class="bar" viewBox="0 0 400 56" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+    <rect x="0" y="34" width="400" height="6" rx="3" fill="#c9ced8"/>
+    <rect x="40" y="6" width="16" height="62" rx="3" fill="#e0283c"/><rect x="58" y="12" width="14" height="50" rx="3" fill="#ffc928"/><rect x="74" y="18" width="10" height="38" rx="3" fill="#0f8a4a"/><rect x="86" y="28" width="8" height="18" rx="2" fill="#c9ced8"/>
+    <rect x="344" y="6" width="16" height="62" rx="3" fill="#e0283c"/><rect x="328" y="12" width="14" height="50" rx="3" fill="#ffc928"/><rect x="316" y="18" width="10" height="38" rx="3" fill="#0f8a4a"/><rect x="306" y="28" width="8" height="18" rx="2" fill="#c9ced8"/>
+  </svg>
+</div></header>
+
+<main id="app"><div class="card"><p>Cargando…</p></div></main>
+
+<div id="rest" hidden role="timer" aria-live="polite">
+  <div class="rt"><span id="rLbl">Descanso</span><b id="rTime">0:00</b></div>
+  <button data-rt="-15" aria-label="Quitar 15 segundos">−15</button>
+  <button data-rt="15" aria-label="Añadir 15 segundos">+15</button>
+  <button data-rt="stop" class="go">Listo</button>
+  <div id="rProg"><i></i></div>
+</div>
+<nav id="nav" hidden>
+  <button data-t="hoy"><svg viewBox="0 0 24 24"><path d="M3 12h18M6 8v8M18 8v8M3 10v4M21 10v4"/></svg>Entrenar</button>
+  <button data-t="prog"><svg viewBox="0 0 24 24"><path d="M4 19l5-6 4 3 7-9"/></svg>Progreso</button>
+  <button data-t="sem"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Semana</button>
+  <button data-t="plan"><svg viewBox="0 0 24 24"><path d="M6 4h12v16H6zM9 9h6M9 13h6"/></svg>Rutina</button>
+  <button data-t="perfil"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 5-6 8-6s7 2 8 6"/></svg>Perfil</button>
+</nav>
+
+<script src="js/app.js"></script>
+<script>
+if('serviceWorker' in navigator&&location.protocol!=='file:')addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+</script>
+</body>
+</html>
