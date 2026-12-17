@@ -2,6 +2,8 @@
 
 App web instalable (PWA) para registrar entrenamientos de gimnasio: series, pesos y repeticiones, récords personales, peso corporal, medidas y composición corporal. Genera un plan semanal según tu objetivo o te deja crear tu propia rutina, con temporizador de descanso, resumen semanal de series por músculo y sugerencias de cuándo subir peso (doble progresión). Admite hasta 4 perfiles independientes.
 
+En la pantalla de entrenar muestra lo que hiciste la última vez en cada serie, los discos que hay que poner por lado (según la barra y los discos que configures en Perfil) y series de calentamiento automáticas para los ejercicios básicos. Las rutinas se comparten con un enlace que lleva la rutina dentro, sin servidor.
+
 Sin dependencias ni paso de compilación: HTML, CSS y JavaScript.
 
 ## Estructura

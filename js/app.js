@@ -12,12 +12,12 @@ const fmtN=n=>(Math.round(n*10)/10).toLocaleString('es-ES');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 
 const LIB={
- 'Press banca':['c','Pecho'],'Press inclinado mancuernas':['c','Pecho'],'Aperturas en polea':['i','Pecho'],'Fondos':['c','Tríceps'],
- 'Dominadas':['c','Espalda'],'Remo con barra':['c','Espalda'],'Jalón al pecho':['c','Espalda'],'Remo en polea':['c','Espalda'],
- 'Press militar':['c','Hombro'],'Elevaciones laterales':['i','Hombro'],'Face pull':['i','Hombro'],
- 'Sentadilla':['c','Pierna'],'Peso muerto rumano':['c','Pierna'],'Prensa':['c','Pierna'],'Zancadas':['c','Pierna'],'Hip thrust':['c','Pierna'],
+ 'Press banca':['c','Pecho','b'],'Press inclinado mancuernas':['c','Pecho'],'Aperturas en polea':['i','Pecho'],'Fondos':['c','Tríceps'],
+ 'Dominadas':['c','Espalda'],'Remo con barra':['c','Espalda','b'],'Jalón al pecho':['c','Espalda'],'Remo en polea':['c','Espalda'],
+ 'Press militar':['c','Hombro','b'],'Elevaciones laterales':['i','Hombro'],'Face pull':['i','Hombro'],
+ 'Sentadilla':['c','Pierna','b'],'Peso muerto rumano':['c','Pierna','b'],'Prensa':['c','Pierna'],'Zancadas':['c','Pierna'],'Hip thrust':['c','Pierna','b'],
  'Curl femoral':['i','Pierna'],'Extensión de cuádriceps':['i','Pierna'],'Gemelos de pie':['i','Gemelo'],
- 'Curl con barra':['i','Bíceps'],'Curl martillo':['i','Bíceps'],'Curl inclinado':['i','Bíceps'],
+ 'Curl con barra':['i','Bíceps','b'],'Curl martillo':['i','Bíceps'],'Curl inclinado':['i','Bíceps'],
  'Press francés':['i','Tríceps'],'Extensión tríceps polea':['i','Tríceps']
 };
 const MUSCLES=['Pecho','Espalda','Hombro','Bíceps','Tríceps','Pierna','Gemelo','Core','Otro'];
@@ -53,7 +53,7 @@ const SPLITS={
 };
 
 const EMPTY=()=>({profile:null,routine:null,sessions:[],weights:[],meas:[],comp:[]});
-let S=EMPTY(),ready=false,storageOk=true;
+let S=EMPTY(),ready=false,storageOk=true,shared=null,shareMsg='';
 let progSub='fuerza',wkOff=0,tab='hoy',draft=null,exSel=null,measSel='brazo',confirmDel=null,flash='',prBanner=null,rEdit=null,newExDay=-1,rErr='',sEdit=null,sErr='',pConfirm=false,ioMsg='';
 /* perfiles: 'main' es el principal; cada perfil guarda sus datos en su propia clave */
 let PROFILES=[{id:'main',name:''}],PID='main';
@@ -79,7 +79,7 @@ function loadProfile(){
  render();
 }
 function boot(){
- loadProfiles();loadProfile();
+ readShareHash();loadProfiles();loadProfile();
  /* pide almacenamiento persistente para que el navegador no borre los datos por falta de espacio */
  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 }
@@ -164,6 +164,117 @@ const isCustom=()=>!!(S.routine&&S.routine.mode==='custom'&&S.routine.days&&S.ro
 const dpw=p=>isCustom()?S.routine.days.length:p.days;
 const restFor=(n,p)=>info(n)[0]==='c'?(p.restC||150):(p.restI||75);
 
+/* ---------- barra, discos y calentamiento ---------- */
+const DEF_PLATES=[25,20,15,10,5,2.5,1.25];
+const isBar=n=>info(n)[2]==='b';
+const r2=x=>Math.round(x*100)/100;
+const fmtP=n=>r2(n).toLocaleString('es-ES',{maximumFractionDigits:2});
+function gym(p){
+ const pl=p&&Array.isArray(p.plates)?p.plates.filter(x=>x>0&&x<=50):[];
+ return {bar:p&&p.bar>=5&&p.bar<=30?p.bar:20,plates:(pl.length?pl:DEF_PLATES).slice().sort((a,b)=>b-a),warm:!(p&&p.warm===false)};
+}
+/* tabla de mínimo número de discos por lado, en unidades de 50 g (hasta 250 kg por lado) */
+const PL_N=5000;let plCache={k:'',cnt:null,use:null};
+function plateTable(g){
+ const k=g.plates.join(',');if(plCache.k===k)return plCache;
+ const P=g.plates.map(x=>Math.round(x*20)).filter(x=>x>0),cnt=new Array(PL_N+1).fill(Infinity),use=new Array(PL_N+1).fill(0);cnt[0]=0;
+ for(let x=1;x<=PL_N;x++)for(const q of P)if(q<=x&&cnt[x-q]+1<cnt[x]){cnt[x]=cnt[x-q]+1;use[x]=q}
+ return plCache={k,cnt,use};
+}
+/* discos por lado para un peso total, o null si no se puede montar exacto */
+function platesFor(w,p){
+ const g=gym(p),raw=(w-g.bar)/2*20,u=Math.round(raw);
+ if(u<0||Math.abs(raw-u)>1e-6||u>PL_N)return null;
+ const t=plateTable(g);if(!isFinite(t.cnt[u]))return null;
+ const out=[];for(let x=u;x>0;x-=t.use[x])out.push(t.use[x]/20);return out;
+}
+/* redondea un peso total al montable más cercano (dir 1 = hacia arriba, -1 = hacia abajo) */
+function roundBar(w,p,dir=0){
+ const g=gym(p),t=plateTable(g),raw=(w-g.bar)/2*20;
+ if(raw<=0)return g.bar;
+ const find=d=>{for(let u=d>0?Math.ceil(raw-1e-9):Math.floor(raw+1e-9);u>=0&&u<=PL_N;u+=d)if(isFinite(t.cnt[u]))return r2(g.bar+u/10);return null};
+ if(dir)return find(dir)??find(-dir);
+ const lo=find(-1),hi=find(1);if(lo==null)return hi;if(hi==null)return lo;return w-lo<hi-w?lo:hi;
+}
+function platesShort(w,p){const l=w>0&&platesFor(w,p);if(!l)return '?';if(!l.length)return 'barra';const c=new Map();l.forEach(x=>c.set(x,(c.get(x)||0)+1));return [...c].map(([x,k])=>fmtP(x)+(k>1?'×'+k:'')).join('+')}
+function platesTxt(w,p){
+ if(!(w>0))return '';const g=gym(p);
+ if(w<g.bar)return 'menos que la barra ('+fmtP(g.bar)+' kg)';
+ const l=platesFor(w,p);if(!l)return 'no se puede montar exacto con tus discos';
+ if(!l.length)return 'barra vacía';
+ const c=new Map();l.forEach(x=>c.set(x,(c.get(x)||0)+1));
+ return [...c].map(([x,k])=>fmtP(x)+(k>1?' ×'+k:'')).join(' + ')+' por lado';
+}
+/* series de calentamiento para un peso de trabajo W (solo ejercicios básicos) */
+function warmups(n,W,p){
+ const g=gym(p);if(!g.warm||info(n)[0]!=='c'||!(W>0))return [];
+ const bar=isBar(n),out=[];
+ if(bar){if(W<g.bar+15)return [];out.push({w:g.bar,r:10})}else if(W<20)return [];
+ for(const [f,r] of [[0.4,8],[0.6,5],[0.8,3]]){
+  const w=bar?roundBar(W*f,p,0):Math.round(W*f/2.5)*2.5;
+  if(w>0&&w<W&&!out.some(x=>x.w>=w))out.push({w,r});
+ }
+ return out;
+}
+/* lo que hiciste la última vez en este ejercicio */
+const lastSets=n=>{const h=hist(n);return h.length?h.at(-1):null};
+
+/* ---------- compartir rutina por enlace ---------- */
+const b64u={
+ enc:s=>{const b=new TextEncoder().encode(s);let t='';for(const c of b)t+=String.fromCharCode(c);return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')},
+ dec:s=>{const t=atob(s.replace(/-/g,'+').replace(/_/g,'/'));return new TextDecoder().decode(Uint8Array.from(t,c=>c.charCodeAt(0)))}
+};
+function encodeRoutine(r){
+ const used=new Set(r.days.flatMap(d=>d.ex.map(e=>e.n)));
+ const lib=Object.entries(r.lib||{}).filter(([k])=>used.has(k)&&!LIB[k]);
+ return b64u.enc(JSON.stringify({v:1,d:r.days.map(d=>[d.name,d.ex.map(e=>[e.n,e.sets,e.lo,e.hi])]),l:lib}));
+}
+function decodeRoutine(code){
+ let j;try{j=JSON.parse(b64u.dec(String(code).trim()))}catch(e){return null}
+ if(!j||j.v!==1||!Array.isArray(j.d)||!j.d.length||j.d.length>7)return null;
+ const str=(x,m)=>typeof x==='string'?x.trim().replace(/\s+/g,' ').slice(0,m):'';
+ const int=(x,a,b)=>Number.isInteger(x)&&x>=a&&x<=b;
+ const lib={};
+ for(const e of Array.isArray(j.l)?j.l.slice(0,60):[]){
+  if(!Array.isArray(e)||!Array.isArray(e[1]))continue;
+  const n=str(e[0],40),[t,m,b]=e[1];
+  if(n&&!LIB[n]&&(t==='c'||t==='i')&&MUSCLES.includes(m))lib[n]=b==='b'?[t,m,'b']:[t,m];
+ }
+ const days=[];
+ for(const d of j.d){
+  if(!Array.isArray(d)||!Array.isArray(d[1])||!d[1].length||d[1].length>15)return null;
+  const name=str(d[0],30);if(!name||name==='Libre'||days.some(x=>x.name===name))return null;
+  const ex=[];
+  for(const e of d[1]){
+   if(!Array.isArray(e))return null;
+   const n=str(e[0],40),[,sets,lo,hi]=e;
+   if(!n||!int(sets,1,10)||!int(lo,1,50)||!int(hi,lo,50))return null;
+   if(!ex.some(x=>x.n===n))ex.push({n,sets,lo,hi});
+   if(!LIB[n]&&!lib[n])lib[n]=['i','Otro'];
+  }
+  days.push({name,ex});
+ }
+ return {mode:'custom',days,lib};
+}
+const shareCode=txt=>{const m=String(txt||'').match(/[#&?]r=([A-Za-z0-9_-]+)/);return m?m[1]:/^[A-Za-z0-9_-]{20,}$/.test(String(txt||'').trim())?String(txt).trim():null};
+function readShareHash(){
+ const c=shareCode(location.hash);if(!c)return;
+ const r=decodeRoutine(c);shared=r;shareMsg=r?'':'El enlace de rutina compartida no es válido o está incompleto.';
+ try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+}
+function routineToShare(p){return isCustom()?S.routine:{days:autoPlan(p),lib:{}}}
+async function shareRoutine(p){
+ const r=routineToShare(p),url=location.origin+location.pathname+'#r='+encodeRoutine(r);
+ const text=`Mi rutina de ${r.days.length} días en Gym Tracker. Ábrela para importarla:`;
+ if(navigator.share){try{await navigator.share({title:'Rutina de Gym Tracker',text,url});return 'Enlace compartido.'}catch(e){if(e&&e.name==='AbortError')return ''}}
+ try{await navigator.clipboard.writeText(url);return 'Enlace copiado. Pégalo en un mensaje.'}catch(e){return 'No se pudo copiar. Enlace: '+url}
+}
+function importShared(){
+ if(!shared||!S.profile)return;
+ S.routine=JSON.parse(JSON.stringify(shared));shared=null;draft=null;rEdit=null;
+ save();tab='plan';flash='Rutina importada. Ya la tienes como «Mi rutina».';
+}
+
 function autoScheme(name,p){
  const g=GOALS[p.goal]||GOALS.hip,t=info(name)[0],r=t==='c'?g.c:g.i;
  let sets=g.s;
@@ -187,10 +298,11 @@ function suggest(name,sc){
  if(!h.length)return {w:null,r:sc.hi,k:'new',txt:`Primera vez: elige un peso con el que acabes cada serie a 2–3 reps del fallo, entre ${sc.lo} y ${sc.hi} reps.`};
  const last=h.at(-1).sets,top=Math.max(...last.map(s=>s.w)),maxR=Math.max(...last.map(s=>s.r));
  const allHi=last.every(s=>s.r>=sc.hi),low=last.some(s=>s.r<sc.lo);
- if(allHi){const w=r05(top+inc(name));return {w,r:sc.lo,k:'up',txt:`Sube a ${fmtN(w)} kg: la última vez (${fmtD(h.at(-1).date)}) llegaste a ${sc.hi} reps en todas las series. Empieza buscando ${sc.lo}.`}}
+ const P=S.profile,rb=(w,d)=>isBar(name)?roundBar(w,P,d):r05(w);
+ if(allHi){let w=rb(top+inc(name),0);if(w<=top)w=rb(top+0.01,1);return {w,r:sc.lo,k:'up',txt:`Sube a ${fmtN(w)} kg: la última vez (${fmtD(h.at(-1).date)}) llegaste a ${sc.hi} reps en todas las series. Empieza buscando ${sc.lo}.`}}
  if(low){
   const prev=h.at(-2);
-  if(prev&&prev.sets.some(s=>s.r<sc.lo)&&Math.max(...prev.sets.map(s=>s.w))>=top){const w=r05(top*0.9);return {w,r:sc.hi,k:'down',txt:`Dos sesiones sin llegar a ${sc.lo} reps con ${fmtN(top)} kg. Baja a ${fmtN(w)} kg, acumula reps y vuelve a subir.`}}
+  if(prev&&prev.sets.some(s=>s.r<sc.lo)&&Math.max(...prev.sets.map(s=>s.w))>=top){const w=rb(top*0.9,-1);return {w,r:sc.hi,k:'down',txt:`Dos sesiones sin llegar a ${sc.lo} reps con ${fmtN(top)} kg. Baja a ${fmtN(w)} kg, acumula reps y vuelve a subir.`}}
   return {w:top,r:sc.lo,k:'keep',txt:`Mantén ${fmtN(top)} kg y busca llegar a ${sc.lo} reps en todas las series.`};
  }
  return {w:top,r:Math.min(sc.hi,maxR+1),k:'reps',txt:`Mantén ${fmtN(top)} kg e intenta sumar 1 rep por serie. Cuando hagas ${sc.hi} en todas, subes.`};
@@ -378,7 +490,14 @@ function profileForm(p,first){
   <label>Básicos (segundos)<input name="restC" inputmode="numeric" value="${esc(p.restC||150)}"></label>
   <label>Aislamiento (segundos)<input name="restI" inputmode="numeric" value="${esc(p.restI||75)}"></label>
   <label>Arrancar al meter reps<select name="autoRest">${opt({1:'Sí',0:'No'},p.autoRest===false?0:1)}</select></label>
- </div>`}
+ </div>
+ <h3 style="margin-top:18px">Barra y discos</h3>
+ <div class="grid2" style="margin-top:8px">
+  <label>Peso de la barra (kg)<input name="bar" inputmode="decimal" value="${esc(fmtP(gym(p).bar))}"></label>
+  <label>Series de calentamiento<select name="warm">${opt({1:'Sí',0:'No'},p.warm===false?0:1)}</select></label>
+ </div>
+ <label style="margin-top:8px">Discos que tienes (kg, separados por espacios)<input name="plates" value="${esc(gym(p).plates.map(fmtP).join(' '))}"></label>
+ <p class="mut">Con esto te digo qué discos poner en cada lado y redondeo las sugerencias de peso a lo que puedes montar.</p>`}
  <p id="pfErr" class="mut" style="color:var(--red)"></p>
  <button class="btn" type="submit">${first?'Crear mi plan':'Guardar cambios'}</button>
  </form>`;
@@ -386,6 +505,18 @@ function profileForm(p,first){
 function newDraft(d){
  const ex=(d?d.ex:[]).map(e=>{const sc={sets:e.sets,lo:e.lo,hi:e.hi},sg=suggest(e.n,sc);return {n:e.n,sc,sets:Array.from({length:sc.sets},()=>({w:sg.w??'',r:''}))}});
  draft={day:d?d.name:'Libre',date:today(),ex};saveDraft();
+}
+/* pesos de las series: los apuntados o, si no hay, el sugerido */
+function setWs(e,sg){const ws=[...new Set(e.sets.map(s=>num(s.w)).filter(x=>x>0))];return ws.length?ws:sg.w>0?[sg.w]:[]}
+function exExtra(e,i,p,sg){
+ const ws=setWs(e,sg),W=ws[0],wu=warmups(e.n,W,p),done=new Set(e.wu||[]),bar=isBar(e.n);
+ return (wu.length?`<div class="wu"><span class="mut">Calentamiento</span>${wu.map(x=>{const k=x.w+'x'+x.r;return `<button class="wuc${done.has(k)?' on':''}" data-a="wu" data-k="${esc(k)}" aria-pressed="${done.has(k)}">${esc(fmtP(x.w))}×${x.r}</button>`}).join('')}</div>`:'')
+  +(bar&&ws.length?`<p class="plt">${ws.slice(0,3).map(w=>`Discos para ${esc(fmtP(w))} kg: <b>${esc(platesTxt(w,p))}</b>`).join('<br>')}</p>`:'')
+  +(bar&&wu.length>1?`<p class="plt mut">Calentamiento, por lado: ${wu.slice(1).map(x=>esc(fmtP(x.w))+' → '+esc(platesShort(x.w,p))).join(' · ')}</p>`:'');
+}
+function refreshExtra(i){
+ const el=document.querySelector(`.ex[data-i="${i}"] .xtra`),p=S.profile;if(!el||!draft.ex[i])return;
+ const e=draft.ex[i],sc=e.sc||schemeFor(e.n,p);el.innerHTML=exExtra(e,i,p,suggest(e.n,sc));
 }
 function vHoy(p){
  const days=plan(p);
@@ -397,13 +528,14 @@ function vHoy(p){
  const insA=insights(p),ins=insA.map(([k,h,t])=>`<div class="tip ${k}"><b>${esc(h)}</b><span class="mut">${esc(t)}</span></div>`).join('');
  const SGL={up:'↑ Sube a ',down:'↓ Baja a ',keep:'= Mantén ',reps:'+1 rep con '};
  const exCards=draft.ex.map((e,i)=>{
-  const sc=e.sc||schemeFor(e.n,p),sg=suggest(e.n,sc);
+  const sc=e.sc||schemeFor(e.n,p),sg=suggest(e.n,sc),ls=lastSets(e.n);
   return `<div class="ex" data-i="${i}">
    <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h3><span class="no">${i+1}</span>${esc(e.n)}</h3><span class="pill">${sc.sets}×${sc.lo}–${sc.hi}</span></div>
-   <div class="tag">${esc(info(e.n)[1])} · ${info(e.n)[0]==='c'?'básico':'aislamiento'}</div>
+   <div class="tag">${esc(info(e.n)[1])} · ${info(e.n)[0]==='c'?'básico':'aislamiento'}${ls?' · última vez '+esc(fmtD(ls.date)):''}</div>
    <details class="sug k-${sg.k}"><summary>${sg.k==='new'||sg.w==null?'Primera vez: elige peso':esc(SGL[sg.k]+fmtN(sg.w)+' kg')}</summary><p>${esc(sg.txt)}</p></details>
-   <div class="sets"><span></span><span class="mut" style="text-align:center">kg</span><span class="mut" style="text-align:center">reps</span><span></span>
-   ${e.sets.map((s,j)=>`<span class="n">${j+1}</span><input inputmode="decimal" data-f="w" data-j="${j}" value="${esc(s.w)}" placeholder="${esc(sg.w??'kg')}" aria-label="Peso serie ${j+1}"><input inputmode="numeric" data-f="r" data-j="${j}" value="${esc(s.r)}" placeholder="${esc(sg.r)}" aria-label="Reps serie ${j+1}"><button class="x" data-a="rmset" data-j="${j}" aria-label="Quitar serie">×</button>`).join('')}
+   <div class="xtra">${exExtra(e,i,p,sg)}</div>
+   <div class="sets pv"><span></span><span class="mut">Anterior</span><span class="mut" style="text-align:center">kg</span><span class="mut" style="text-align:center">reps</span><span></span>
+   ${e.sets.map((s,j)=>{const q=ls&&ls.sets[j];return `<span class="n">${j+1}</span><span class="prev">${q?esc(fmtN(q.w))+'×'+esc(q.r):'—'}</span><input inputmode="decimal" data-f="w" data-j="${j}" value="${esc(s.w)}" placeholder="${esc(sg.w??'kg')}" aria-label="Peso serie ${j+1}"><input inputmode="numeric" data-f="r" data-j="${j}" value="${esc(s.r)}" placeholder="${esc(sg.r)}" aria-label="Reps serie ${j+1}"><button class="x" data-a="rmset" data-j="${j}" aria-label="Quitar serie">×</button>`}).join('')}
    </div>
    <div class="row" style="margin-top:8px"><button class="btn ghost sm" data-a="addset">+ Serie</button><button class="btn ghost sm" data-a="rest">Descanso ${Math.round(restFor(e.n,p)/60*10)/10} min</button><button class="btn ghost sm" data-a="rmex">Quitar</button></div>
   </div>`;
@@ -412,7 +544,7 @@ function vHoy(p){
  const dowT=(parseD(today()).getDay()+6)%7,lw=dowT<=1?weekStats(-1):null;
  const wkCard=lw&&lw.ss.length?`<section class="card"><h3>Tu resumen de la semana pasada está listo</h3><p class="mut">${lw.ss.length} entrenos · ${lw.sets} series · ${lw.prs.length} récords</p><button class="btn sm" data-go="-1">Ver resumen</button></section>`:'';
  const insCard=`<details class="card fold"${S.sessions.length?'':' open'}><summary><h2>Sugerencias<span class="cnt">${insA.length}</span></h2></summary>${ins}</details>`;
- return pr+`<section class="card">
+ return sharedCard()+pr+`<section class="card">
   <h2>Entreno de hoy</h2>
   <div class="chips">${days.map(d=>`<button class="chip${d.name===draft.day?' on':''}" data-day="${esc(d.name)}">${esc(d.name)}</button>`).join('')}<button class="chip${draft.day==='Libre'?' on':''}" data-day="__libre">Libre</button></div>
   <label style="margin-top:12px">Fecha<input type="date" id="dDate" value="${esc(draft.date)}" max="${today()}"></label>
@@ -422,6 +554,14 @@ function vHoy(p){
   <button class="btn big" style="margin-top:6px" data-a="save">Guardar sesión</button>
   ${flash?`<p class="note">${esc(flash)}</p>`:''}
  </section>`+wkCard+insCard;
+}
+function sharedCard(){
+ if(shareMsg&&!shared)return `<section class="card"><p class="tip warn" style="margin:0">${esc(shareMsg)}</p></section>`;
+ if(!shared)return '';
+ return `<section class="card"><h2>Te han compartido una rutina</h2>
+ <p class="mut">${shared.days.length} días: ${shared.days.map(d=>esc(d.name)).join(', ')}. Si la importas sustituye a tu rutina actual${isCustom()?' («Mi rutina»)':''}; tus entrenos, récords y medidas no se tocan.</p>
+ <div class="row"><button class="btn" data-a="shimp">Importar rutina</button><button class="btn ghost" data-a="shno">Descartar</button></div>
+ <details style="margin-top:10px"><summary class="mut" style="cursor:pointer">Ver ejercicios</summary>${dayList(shared.days)}</details></section>`;
 }
 const chartSVG=id=>`<svg class="chart" id="${id}" role="img"></svg>`;
 const charts={};
@@ -534,6 +674,7 @@ function vEditor(){
     <label>Nombre del ejercicio<input id="nxName" maxlength="40"></label>
     <label>Tipo<select id="nxType"><option value="c">Básico (multiarticular)</option><option value="i">Aislamiento</option></select></label>
     <label>Músculo<select id="nxMus">${MUSCLES.map(m=>`<option>${m}</option>`).join('')}</select></label>
+    <label>Material<select id="nxBar"><option value="">Mancuernas, máquina u otro</option><option value="b">Barra con discos</option></select></label>
    </div><div class="row" style="margin-top:8px"><button class="btn sm" data-r="nxadd">Añadir</button><button class="btn ghost sm" data-r="nxcancel">Cancelar</button></div>`
   :`<select data-rsel style="margin-top:10px" aria-label="Añadir ejercicio"><option value="">+ Añadir ejercicio…</option><option value="__new">Otro: escribir uno nuevo…</option>${known.filter(n=>!d.ex.some(e=>e.n===n)).map(n=>`<option>${esc(n)}</option>`).join('')}</select>`}
  </div>`).join('')}
@@ -550,7 +691,14 @@ function vPlan(p){
   :`<h2>Plan automático: ${p.days} días</h2><p class="mut">${esc(g.n)} · básicos a ${g.c[0]}–${g.c[1]} reps, aislamiento a ${g.i[0]}–${g.i[1]}. Se ajusta a tu perfil (objetivo, días y prioridad).</p>${dayList(autoPlan(p))}
    <button class="btn" style="margin-top:14px" data-r="fromauto">Usar este plan como base y editarlo</button>`}
  </section>`;
- return top+`<section class="card"><h2>Alimentación orientativa</h2>
+ const sh=rEdit?'':`<section class="card"><h2>Compartir rutina</h2>
+  <p class="mut">Genera un enlace con ${custom?'tu rutina':'este plan'} (días, ejercicios, series y reps). No incluye tus pesos ni tus datos. Quien lo abra puede importarlo con un toque.</p>
+  <button class="btn" data-a="share">Compartir enlace</button>
+  <label style="margin-top:14px">¿Te han pasado una rutina? Pega aquí el enlace<input id="shIn" placeholder="https://…#r=…" autocomplete="off"></label>
+  <button class="btn ghost" data-a="shpaste" style="margin-top:8px">Ver rutina</button>
+  <p class="mut">En iPhone, los enlaces se abren en Safari y no en la app instalada: si la tienes en la pantalla de inicio, copia el enlace y pégalo aquí.</p>
+ </section>`;
+ return (flash?`<section class="card"><p style="margin:0">${esc(flash)}</p></section>`:'')+top+sh+`<section class="card"><h2>Alimentación orientativa</h2>
   <div class="grid2"><div><div class="big">${n.kcal.toLocaleString('es-ES')}</div><span class="mut">kcal al día</span></div><div><div class="big">${n.prot} g</div><span class="mut">proteína</span></div><div><div class="big">${n.fat} g</div><span class="mut">grasa mínima</span></div></div>
   <p class="mut">Metabolismo basal ${n.bmr} kcal (Mifflin-St Jeor) × actividad según ${dpw(p)} días, ${g.kcal>0?'+':''}${g.kcal} kcal por objetivo. El resto, carbohidratos. Es un punto de partida: la tendencia de tu peso dirá si hay que ajustarlo.</p>
  </section>
@@ -584,7 +732,7 @@ function render(){
  if(!ready){$('#nav').hidden=true;app.innerHTML='<div class="card"><p>Cargando…</p></div>';return}
  if(!p){
   $('#nav').hidden=true;
-  app.innerHTML=profileForm(null,true)
+  app.innerHTML=(shared?'<section class="card"><p style="margin:0"><b>Tienes una rutina compartida pendiente.</b> Crea tu perfil y te la ofrezco para importarla.</p></section>':shareMsg?`<section class="card"><p class="tip warn" style="margin:0">${esc(shareMsg)}</p></section>`:'')+profileForm(null,true)
    +(PID!=='main'?'<section class="card"><p class="mut">¿Lo has creado sin querer? Puedes descartar este perfil vacío.</p><button class="btn ghost" data-a="pdrop">Descartar perfil</button></section>':'')
    +`<section class="card"><h2>¿Vienes de la versión anterior?</h2><p class="mut">Importa la copia que exportaste para recuperar tus entrenos.</p><label>Importar copia<input type="file" id="impFile" accept="application/json,.json"></label>${ioMsg?`<p class="tip">${esc(ioMsg)}</p>`:''}</section>`
    +(flash?`<p class="note">${esc(flash)}</p>`:'');
@@ -613,7 +761,12 @@ app.addEventListener('submit',e=>{
  if(id==='pf'){
   const v=Object.fromEntries(new FormData(e.target)),old=S.profile||{};
   const p={name:v.name.trim().slice(0,40),sex:v.sex,age:num(v.age),cm:num(v.cm),kg:num(v.kg),goal:v.goal,exp:v.exp,days:+v.days,focus:v.focus,
-   restC:v.restC!=null?num(v.restC):(old.restC||150),restI:v.restI!=null?num(v.restI):(old.restI||75),autoRest:v.autoRest!=null?v.autoRest==='1':old.autoRest!==false};
+   restC:v.restC!=null?num(v.restC):(old.restC||150),restI:v.restI!=null?num(v.restI):(old.restI||75),autoRest:v.autoRest!=null?v.autoRest==='1':old.autoRest!==false,
+   bar:v.bar!=null?num(v.bar):old.bar,warm:v.warm!=null?v.warm==='1':old.warm!==false,
+   plates:v.plates!=null?[...new Set(String(v.plates).split(/[\s;]+/).map(x=>num(x)).filter(x=>x>0&&x<=50).map(x=>Math.round(x*20)/20))].sort((a,b)=>b-a):old.plates};
+  if(p.bar!=null&&!(p.bar>=5&&p.bar<=30)){$('#pfErr').textContent='La barra debe pesar entre 5 y 30 kg.';return}
+  if(v.plates!=null&&!p.plates.length){$('#pfErr').textContent='Indica al menos un disco, por ejemplo: 20 10 5 2,5 1,25';return}
+  for(const k of ['bar','plates'])if(p[k]==null)delete p[k];
   if(!(p.age>=14&&p.age<=90&&p.cm>=120&&p.cm<=230&&p.kg>=35&&p.kg<=250)){$('#pfErr').textContent='Revisa edad, altura (cm) y peso (kg).';return}
   if(!(p.restC>=15&&p.restC<=600&&p.restI>=15&&p.restI<=600)){$('#pfErr').textContent='El descanso debe estar entre 15 y 600 segundos.';return}
   const first=!S.profile,oldKg=curW();
@@ -622,7 +775,7 @@ app.addEventListener('submit',e=>{
   if(first||p.kg!==oldKg){const w={id:uid(),date:today(),kg:p.kg};S.weights=S.weights.filter(x=>x.date!==w.date);S.weights.push(w)}
   save();
   if(!first)draft=null;
-  tab=first?'plan':'hoy';render();window.scrollTo(0,0);
+  tab=first&&!shared?'plan':'hoy';render();window.scrollTo(0,0);
  }
  if(id==='wf'){
   const kg=num($('#wIn').value);if(!(kg>=35&&kg<=250))return;
@@ -651,7 +804,7 @@ app.addEventListener('submit',e=>{
 });
 app.addEventListener('input',e=>{
  const t=e.target;
- if(t.dataset.f){const i=+t.closest('.ex').dataset.i,j=+t.dataset.j;draft.ex[i].sets[j][t.dataset.f]=t.value;saveDraft()}
+ if(t.dataset.f){const i=+t.closest('.ex').dataset.i,j=+t.dataset.j;draft.ex[i].sets[j][t.dataset.f]=t.value;saveDraft();if(t.dataset.f==='w')refreshExtra(i)}
  if(t.id==='dDate'){draft.date=t.value||today();saveDraft()}
  if(sEdit){if(t.dataset.sf){const i=+t.closest('.sx').dataset.si,j=+t.dataset.j;sEdit.ex[i].sets[j][t.dataset.sf]=t.value}if(t.id==='sDate')sEdit.date=t.value;if(t.id==='sDay')sEdit.day=t.value}
  if(t.dataset.rf&&rEdit){const di=+t.closest('[data-di]').dataset.di,f=t.dataset.rf;if(f==='name')rEdit.days[di].name=t.value;else{const ei=+t.closest('[data-ei]').dataset.ei;rEdit.days[di].ex[ei][f]=num(t.value)}}
@@ -726,7 +879,7 @@ app.addEventListener('click',async e=>{
   if(r==='nxadd'){
    const n=$('#nxName').value.trim().replace(/\s+/g,' ').slice(0,40);if(!n)return;
    const t=$('#nxType').value,m=$('#nxMus').value;
-   if(!LIB[n])rEdit.lib[n]=[t,m];
+   if(!LIB[n])rEdit.lib[n]=$('#nxBar').value==='b'?[t,m,'b']:[t,m];
    const g=GOALS[p.goal]||GOALS.hip,rg=t==='c'?g.c:g.i;
    if(!rEdit.days[di].ex.some(x=>x.n===n))rEdit.days[di].ex.push({n,sets:g.s,lo:rg[0],hi:rg[1]});
    newExDay=-1;render();return;
@@ -754,6 +907,11 @@ app.addEventListener('click',async e=>{
  if(a==='rmset'){draft.ex[i].sets.splice(+b.dataset.j,1);saveDraft();render()}
  if(a==='rmex'){draft.ex.splice(i,1);saveDraft();render()}
  if(a==='rest'){const n=draft.ex[i].n;startRest(restFor(n,p),'Descanso · '+n)}
+ if(a==='wu'){const e=draft.ex[i],k=b.dataset.k,w=new Set(e.wu||[]);w.has(k)?w.delete(k):w.add(k);e.wu=[...w];saveDraft();refreshExtra(i)}
+ if(a==='shimp'){importShared();render();window.scrollTo(0,0)}
+ if(a==='shno'){shared=null;shareMsg='';render()}
+ if(a==='share'){shareMsg='';const m=await shareRoutine(p);if(m){flash=m;render()}}
+ if(a==='shpaste'){const c=shareCode($('#shIn').value),r=c&&decodeRoutine(c);if(r){shared=r;shareMsg='';tab='hoy';render();window.scrollTo(0,0)}else{flash='No reconozco ese enlace o código.';render()}}
  if(a==='addex'){const n=$('#addSel').value;if(!n)return;const sc=schemeFor(n,p),sg=suggest(n,sc);draft.ex.push({n,sc:{sets:sc.sets,lo:sc.lo,hi:sc.hi},sets:Array.from({length:sc.sets},()=>({w:sg.w??'',r:''}))});saveDraft();render()}
  if(a==='save'){
   const ex=draft.ex.map(x=>({n:x.n,sets:x.sets.map(s=>({w:num(s.w)??0,r:num(s.r)})).filter(s=>s.r>0&&s.w>=0)})).filter(x=>x.sets.length);
@@ -771,6 +929,7 @@ app.addEventListener('click',async e=>{
 });
 
 /* si otra pestaña cambia los datos, recarga para no pisarlos */
+addEventListener('hashchange',()=>{if(shareCode(location.hash)){readShareHash();if(S.profile)tab='hoy';render();window.scrollTo(0,0)}});
 addEventListener('storage',e=>{if(e.key===LKEY()||e.key==='gymapp-profiles'){loadProfiles();S=readData();render()}});
 
 boot();
