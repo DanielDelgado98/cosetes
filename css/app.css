@@ -128,3 +128,15 @@ nav button{min-height:62px;border:0;background:none;font-weight:700;font-size:13
 nav button.on{color:var(--blue);font-weight:900}
 nav svg{width:52px;height:30px;padding:4px 15px;border-radius:999px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;transition:background .2s}
 nav button.on svg{background:color-mix(in srgb,var(--blue) 16%,transparent)}
+
+/* ---- anterior, calentamiento y discos ---- */
+.sets.pv{grid-template-columns:28px minmax(52px,.8fr) minmax(0,1fr) minmax(0,1fr) 36px}
+.sets.pv>.mut{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sets .prev{font-size:13px;font-weight:700;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xtra:empty{display:none}
+.wu{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 8px}
+.wu>.mut{font-size:13px;font-weight:700;margin-right:2px}
+.wuc{min-height:34px;padding:0 10px;border-radius:999px;border:1px dashed var(--mut);background:transparent;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}
+.wuc.on{border-style:solid;border-color:var(--grn);background:color-mix(in srgb,var(--grn) 16%,transparent);text-decoration:line-through}
+.plt{margin:0 0 8px;font-size:14px}
+.plt.mut{font-size:13px}
