@@ -1,5 +1,5 @@
 /* Cachea la app para que funcione sin conexión. Sube VERSION al publicar cambios. */
-const VERSION='gym-v2';
+const VERSION='gym-v3';
 const ASSETS=['./','index.html','css/app.css','js/app.js','manifest.webmanifest','fonts/archivo-latin.woff2','icons/icon.svg','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
