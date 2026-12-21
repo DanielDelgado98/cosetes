@@ -196,6 +196,16 @@ function roundBar(w,p,dir=0){
  if(dir)return find(dir)??find(-dir);
  const lo=find(-1),hi=find(1);if(lo==null)return hi;if(hi==null)return lo;return w-lo<hi-w?lo:hi;
 }
+/* dibujo de un extremo de la barra con los discos por lado, en colores de competición */
+const PCOL={25:'#d7263d',20:'#1f4fd8',15:'#f2b705',10:'#1e9e5a',5:'#f4f5f3',2.5:'#d7263d',1.25:'#9aa1ab'};
+const PSIZE={25:[54,16],20:[54,14],15:[48,12],10:[42,11],5:[30,8],2.5:[24,7],1.25:[20,6]};
+function plateSVG(w,p){
+ const l=w>0&&platesFor(w,p);if(!l||!l.length)return '';
+ let x=14;const parts=[];
+ for(const q of l){const [h,t]=PSIZE[q]||[q>=10?42:20,q>=10?11:6],c=PCOL[q]||'#9aa1ab';parts.push(`<rect x="${x}" y="${29-h/2}" width="${t}" height="${h}" rx="2" fill="${c}"${q===5?' stroke="#9aa1ab"':''}/>`);x+=t+1.5}
+ const W=Math.max(x+14,128);
+ return `<svg class="pl" viewBox="0 0 ${W} 58" width="${W}" height="58" aria-hidden="true"><rect x="0" y="25" width="${W}" height="8" rx="2" fill="#9aa1ab"/><rect x="6" y="18" width="6" height="22" rx="1.5" fill="#6b717b"/>${parts.join('')}</svg>`;
+}
 function platesShort(w,p){const l=w>0&&platesFor(w,p);if(!l)return '?';if(!l.length)return 'barra';const c=new Map();l.forEach(x=>c.set(x,(c.get(x)||0)+1));return [...c].map(([x,k])=>fmtP(x)+(k>1?'×'+k:'')).join('+')}
 function platesTxt(w,p){
  if(!(w>0))return '';const g=gym(p);
@@ -350,7 +360,7 @@ function insights(p){
  if(m.length>=2){
   const a=m.find(x=>x.brazo),b=[...m].reverse().find(x=>x.brazo),c1=m.find(x=>x.cintura),c2=[...m].reverse().find(x=>x.cintura);
   if(a&&b&&a!==b&&c1&&c2&&c1!==c2){const db_=b.brazo-a.brazo,dc=c2.cintura-c1.cintura;
-   out.push([db_>0&&dc<=0.5?'up':'',`Brazo ${db_>=0?'+':''}${fmtN(db_)} cm · cintura ${dc>=0?'+':''}${fmtN(dc)} cm`,db_>0&&dc<=0.5?'Ganas brazo sin sumar cintura: volumen limpio.':dc>1.5?'La cintura sube más rápido que el brazo: revisa el superávit.':'Sigue midiendo cada 2–4 semanas para ver la tendencia.'])}
+   out.push([db_>0&&dc<=0.5?'up':'',`Brazo ${db_>=0?'+':''}${fmtN(db_)} cm, cintura ${dc>=0?'+':''}${fmtN(dc)} cm`,db_>0&&dc<=0.5?'Ganas brazo sin sumar cintura: volumen limpio.':dc>1.5?'La cintura sube más rápido que el brazo: revisa el superávit.':'Sigue midiendo cada 2–4 semanas para ver la tendencia.'])}
  }
  return out;
 }
@@ -396,7 +406,7 @@ function weekTips(p,c,pv){
 }
 function weekText(p,c,pv){
  const [mn,mx]=volRange(p);
- return [`Resumen semanal ${fmtD(c.w.a)} – ${fmtD(c.w.b)}`,`Entrenos: ${c.ss.length}/${dpw(p)} (${c.ss.map(s=>s.day).join(', ')||'—'})`,`Series: ${c.sets} (anterior ${pv.sets}) · Volumen: ${Math.round(c.vol)} kg (anterior ${Math.round(pv.vol)})`,
+ return [`Resumen semanal ${fmtD(c.w.a)} – ${fmtD(c.w.b)}`,`Entrenos: ${c.ss.length}/${dpw(p)} (${c.ss.map(s=>s.day).join(', ')||'—'})`,`Series: ${c.sets} (anterior ${pv.sets}). Volumen: ${Math.round(c.vol)} kg (anterior ${Math.round(pv.vol)})`,
   `Series por músculo (objetivo ${mn}–${mx}): `+[...new Set([...MAIN_M,...Object.keys(c.mus)])].map(m=>`${m} ${c.mus[m]||0}`).join(', '),
   `Mejoras: ${c.up.join(', ')||'—'}`,`Bajadas: ${c.down.join(', ')||'—'}`,`Récords: ${c.prs.map(x=>x.n+' '+x.txt).join('; ')||'—'}`,
   `Peso medio: ${c.avgW?fmtN(c.avgW)+' kg':'—'} (anterior ${pv.avgW?fmtN(pv.avgW)+' kg':'—'})`,'',...weekTips(p,c,pv).map(x=>'- '+x)].join('\n');
@@ -409,7 +419,7 @@ function vSem(p){
  const list=(arr,empty)=>arr.length?arr.map(esc).join(', '):`<span class="mut">${empty}</span>`;
  return `<section class="card">
   <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><button class="btn ghost sm" data-wk="-1" aria-label="Semana anterior">‹</button>
-  <div style="text-align:center"><h2 style="margin:0">${cur?'Esta semana':wkOff===-1?'Semana pasada':'Semana'}</h2><span class="mut">${esc(fmtD(c.w.a))} – ${esc(fmtD(c.w.b))}${cur?' · en curso':''}</span></div>
+  <div style="text-align:center"><h2 style="margin:0">${cur?'Esta semana':wkOff===-1?'Semana pasada':'Semana'}</h2><span class="mut">${esc(fmtD(c.w.a))} – ${esc(fmtD(c.w.b))}${cur?', en curso':''}</span></div>
   <button class="btn ghost sm" data-wk="1" aria-label="Semana siguiente"${cur?' disabled style="opacity:.3"':''}>›</button></div>
   <div class="dots">${'LMXJVSD'.split('').map((l,i)=>`<span class="${c.days.has(i)?'on':''}${cur&&i===dow?' now':''}">${l}</span>`).join('')}</div>
   <div class="mgrid">
@@ -464,9 +474,11 @@ function header(){
  if(!ready){$('#hTitle').textContent='Tu gym tracker';$('#hSub').textContent='Cargando tus datos…';$('#hStats').innerHTML='';return}
  if(!p){$('#hTitle').textContent=PID!=='main'?'Nuevo perfil':'Vamos a conocerte';$('#hSub').textContent='Necesito unos datos para montarte el plan.';$('#hStats').innerHTML='';return}
  $('#hTitle').textContent='Hola, '+(p.name||'crack');
- $('#hSub').textContent=(GOALS[p.goal]||GOALS.hip).n+' · '+dpw(p)+' días/semana · '+(isCustom()?'rutina personalizada':'foco '+FOCUS[p.focus||'eq'][0].toLowerCase());
- const kg=curW(),bmi=kg/((p.cm/100)**2),n7=S.sessions.filter(s=>daysAgo(s.date)<7).length;
- $('#hStats').innerHTML=[[fmtN(kg)+' kg','Peso actual'],[n7+'/'+dpw(p),'Esta semana'],[bmi.toFixed(1),'IMC']].map(([b,s])=>`<div><b>${esc(b)}</b><span>${s}</span></div>`).join('');
+ $('#hSub').textContent=(GOALS[p.goal]||GOALS.hip).n+', '+dpw(p)+' días por semana'+(isCustom()?', rutina propia':'');
+ const wk=weekStats(0),dow=(parseD(today()).getDay()+6)%7;
+ $('#hStats').innerHTML='LMXJVSD'.split('').map((l,i)=>`<span class="d${wk.days.has(i)?' on':''}${i===dow?' now':''}"><i></i>${l}</span>`).join('')
+  +`<span class="sum"><b>${wk.ss.length}/${dpw(p)}</b>esta semana</span>`;
+ $('#hStats').setAttribute('aria-label',`Esta semana: ${wk.ss.length} de ${dpw(p)} entrenos`);
 }
 function profileForm(p,first){
  p=p||{name:'',sex:'h',age:'',cm:'',kg:'',goal:'hip',exp:'int',days:4,focus:'eq'};
@@ -511,8 +523,8 @@ function setWs(e,sg){const ws=[...new Set(e.sets.map(s=>num(s.w)).filter(x=>x>0)
 function exExtra(e,i,p,sg){
  const ws=setWs(e,sg),W=ws[0],wu=warmups(e.n,W,p),done=new Set(e.wu||[]),bar=isBar(e.n);
  return (wu.length?`<div class="wu"><span class="mut">Calentamiento</span>${wu.map(x=>{const k=x.w+'x'+x.r;return `<button class="wuc${done.has(k)?' on':''}" data-a="wu" data-k="${esc(k)}" aria-pressed="${done.has(k)}">${esc(fmtP(x.w))}×${x.r}</button>`}).join('')}</div>`:'')
-  +(bar&&ws.length?`<p class="plt">${ws.slice(0,3).map(w=>`Discos para ${esc(fmtP(w))} kg: <b>${esc(platesTxt(w,p))}</b>`).join('<br>')}</p>`:'')
-  +(bar&&wu.length>1?`<p class="plt mut">Calentamiento, por lado: ${wu.slice(1).map(x=>esc(fmtP(x.w))+' → '+esc(platesShort(x.w,p))).join(' · ')}</p>`:'');
+  +(bar&&ws.length?`<p class="plt">${ws.slice(0,3).map(w=>`<span class="pll">${plateSVG(w,p)}<span>Discos para ${esc(fmtP(w))} kg: <b>${esc(platesTxt(w,p))}</b></span></span>`).join('')}</p>`:'')
+  +(bar&&wu.length>1?`<p class="plt mut">Calentamiento, por lado: ${wu.slice(1).map(x=>esc(fmtP(x.w))+' → '+esc(platesShort(x.w,p))).join('; ')}</p>`:'');
 }
 function refreshExtra(i){
  const el=document.querySelector(`.ex[data-i="${i}"] .xtra`),p=S.profile;if(!el||!draft.ex[i])return;
@@ -531,20 +543,20 @@ function vHoy(p){
   const sc=e.sc||schemeFor(e.n,p),sg=suggest(e.n,sc),ls=lastSets(e.n);
   return `<div class="ex" data-i="${i}">
    <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h3><span class="no">${i+1}</span>${esc(e.n)}</h3><span class="pill">${sc.sets}×${sc.lo}–${sc.hi}</span></div>
-   <div class="tag">${esc(info(e.n)[1])} · ${info(e.n)[0]==='c'?'básico':'aislamiento'}${ls?' · última vez '+esc(fmtD(ls.date)):''}</div>
+   <div class="tag"><span>${esc(info(e.n)[1])}, ${info(e.n)[0]==='c'?'básico':'aislamiento'}</span>${ls?`<span>Última vez el ${esc(fmtD(ls.date))}</span>`:''}</div>
    <details class="sug k-${sg.k}"><summary>${sg.k==='new'||sg.w==null?'Primera vez: elige peso':esc(SGL[sg.k]+fmtN(sg.w)+' kg')}</summary><p>${esc(sg.txt)}</p></details>
    <div class="xtra">${exExtra(e,i,p,sg)}</div>
    <div class="sets pv"><span></span><span class="mut">Anterior</span><span class="mut" style="text-align:center">kg</span><span class="mut" style="text-align:center">reps</span><span></span>
    ${e.sets.map((s,j)=>{const q=ls&&ls.sets[j];return `<span class="n">${j+1}</span><span class="prev">${q?esc(fmtN(q.w))+'×'+esc(q.r):'—'}</span><input inputmode="decimal" data-f="w" data-j="${j}" value="${esc(s.w)}" placeholder="${esc(sg.w??'kg')}" aria-label="Peso serie ${j+1}"><input inputmode="numeric" data-f="r" data-j="${j}" value="${esc(s.r)}" placeholder="${esc(sg.r)}" aria-label="Reps serie ${j+1}"><button class="x" data-a="rmset" data-j="${j}" aria-label="Quitar serie">×</button>`}).join('')}
    </div>
-   <div class="row" style="margin-top:8px"><button class="btn ghost sm" data-a="addset">+ Serie</button><button class="btn ghost sm" data-a="rest">Descanso ${Math.round(restFor(e.n,p)/60*10)/10} min</button><button class="btn ghost sm" data-a="rmex">Quitar</button></div>
+   <div class="row" style="margin-top:8px"><button class="btn ghost sm" data-a="addset">+ Serie</button><button class="btn ghost sm" data-a="rest">Descanso ${esc(fmtN(restFor(e.n,p)/60))} min</button><button class="btn ghost sm" data-a="rmex">Quitar</button></div>
   </div>`;
  }).join('');
  const known=[...new Set([...Object.keys(LIB),...Object.keys((S.routine&&S.routine.lib)||{}),...allEx()])].filter(n=>!draft.ex.some(e=>e.n===n)).sort((a,b)=>a.localeCompare(b,'es'));
  const dowT=(parseD(today()).getDay()+6)%7,lw=dowT<=1?weekStats(-1):null;
- const wkCard=lw&&lw.ss.length?`<section class="card"><h3>Tu resumen de la semana pasada está listo</h3><p class="mut">${lw.ss.length} entrenos · ${lw.sets} series · ${lw.prs.length} récords</p><button class="btn sm" data-go="-1">Ver resumen</button></section>`:'';
+ const wkCard=lw&&lw.ss.length?`<section class="card"><h3>Tu resumen de la semana pasada está listo</h3><p class="mut">${lw.ss.length} entrenos, ${lw.sets} series y ${lw.prs.length} récords</p><button class="btn sm" data-go="-1">Ver resumen</button></section>`:'';
  const insCard=`<details class="card fold"${S.sessions.length?'':' open'}><summary><h2>Sugerencias<span class="cnt">${insA.length}</span></h2></summary>${ins}</details>`;
- return sharedCard()+pr+`<section class="card">
+ return sharedCard()+pr+`<section class="card plain">
   <h2>Entreno de hoy</h2>
   <div class="chips">${days.map(d=>`<button class="chip${d.name===draft.day?' on':''}" data-day="${esc(d.name)}">${esc(d.name)}</button>`).join('')}<button class="chip${draft.day==='Libre'?' on':''}" data-day="__libre">Libre</button></div>
   <label style="margin-top:12px">Fecha<input type="date" id="dDate" value="${esc(draft.date)}" max="${today()}"></label>
@@ -627,7 +639,7 @@ function vProg(p){
  <div${sub('cuerpo')}><section class="card"><h2>Peso corporal</h2>
   <form id="wf" class="row"><input id="wIn" inputmode="decimal" placeholder="kg" style="flex:1;margin:0" aria-label="Peso de hoy"><button class="btn" type="submit">Anotar hoy</button></form>
   ${chartSVG('cW')}
-  ${ws.length?`<p class="mut">${ws.length} registros · último ${esc(fmtD(ws.at(-1).date))}: ${esc(fmtN(ws.at(-1).kg))} kg</p>`:''}
+  ${ws.length?`<p class="mut">${ws.length} registros. Último, ${esc(fmtD(ws.at(-1).date))}: ${esc(fmtN(ws.at(-1).kg))} kg</p>`:''}
  </section>
  ${vComp()}
  <section class="card"><h2>Medidas corporales</h2>
@@ -639,7 +651,7 @@ function vProg(p){
   ${chartSVG('cM')}`:''}
  </section></div>
  <div${sub('hist')}><section class="card"><h2>Historial</h2>
- ${sess.length?sess.map(s=>{const np=prsFor(s).length;return `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0"><div><b>${esc(s.day)}</b> ${np?`<span class="pill pr">PR ×${np}</span>`:''}<br><span class="mut">${esc(fmtD(s.date))} · ${(s.ex||[]).length} ejercicios · ${(s.ex||[]).reduce((a,e)=>a+e.sets.length,0)} series · ${Math.round((s.ex||[]).reduce((a,e)=>a+e.sets.reduce((b,x)=>b+x.w*x.r,0),0)).toLocaleString('es-ES')} kg volumen</span></div>
+ ${sess.length?sess.map(s=>{const np=prsFor(s).length;return `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0"><div><b>${esc(s.day)}</b> ${np?`<span class="pill pr">PR ×${np}</span>`:''}<br><span class="mut">${esc(fmtD(s.date))}: ${(s.ex||[]).length} ejercicios, ${(s.ex||[]).reduce((a,e)=>a+e.sets.length,0)} series, ${Math.round((s.ex||[]).reduce((a,e)=>a+e.sets.reduce((b,x)=>b+x.w*x.r,0),0)).toLocaleString('es-ES')} kg volumen</span></div>
   <div class="row"><button class="btn ghost sm" data-edit="${esc(s.id)}">Editar</button>${confirmDel===s.id?`<button class="btn red sm" data-del="${esc(s.id)}">¿Borrar?</button>`:`<button class="btn ghost sm" data-ask="${esc(s.id)}">Borrar</button>`}</div></div>`}).join(''):'<p class="mut">Aún no hay sesiones.</p>'}
  </section></div>`;
 }
@@ -648,7 +660,7 @@ function vComp(){
  const fy=s=>parseD(s).toLocaleDateString('es-ES',{day:'numeric',month:'short',year:'numeric'});
  return `<section class="card"><h2>Composición corporal</h2>
  <p class="mut">Datos de báscula de bioimpedancia (Boditrax o similar). Rellena solo los que tengas. La diferencia compara con tu primer escaneo.</p>
- ${cs.length?`<p class="mut">${cs.length} escaneo${cs.length>1?'s':''} · primero ${esc(fy(cf.date))}${cf!==cl?' · último '+esc(fy(cl.date)):''}</p>
+ ${cs.length?`<p class="mut">${cs.length} escaneo${cs.length>1?'s':''}; el primero, ${esc(fy(cf.date))}${cf!==cl?', y el último, '+esc(fy(cl.date)):''}</p>
   <div class="mgrid">${Object.entries(COMP).map(([k,[l,u,dir]])=>{if(cl[k]==null)return '';const f=cs.find(x=>x[k]!=null),d=cl[k]-f[k],col=!d||!dir?'var(--mut)':(d*dir>0?'var(--grn)':'var(--red)');return `<div><span class="mut">${l}${u?' ('+u+')':''}</span><b>${fmtN(cl[k])}</b><span class="mut" style="color:${col}">${f===cl?'—':(d>=0?'+':'')+fmtN(d)}</span></div>`}).join('')}</div>
   ${cl.peso&&cl.grasa?`<p class="mut">Grasa corporal: ${fmtN(cl.grasa/cl.peso*100)} %${cf!==cl&&cf.peso&&cf.grasa?` (primer escaneo ${fmtN(cf.grasa/cf.peso*100)} %)`:''}</p>`:''}`:''}
  <form id="cf"><label>Fecha del escaneo<input type="date" name="date" value="${today()}" max="${today()}"></label>
@@ -688,7 +700,7 @@ function vPlan(p){
  const top=rEdit?vEditor():`<section class="card">
   <div class="seg"><button data-r="toauto" class="${custom?'':'on'}">Plan automático</button><button data-r="tocustom" class="${custom?'on':''}">Mi rutina</button></div>
   ${custom?`<h2>Mi rutina: ${S.routine.days.length} días</h2>${dayList(S.routine.days)}<button class="btn" style="margin-top:14px" data-r="edit">Editar rutina</button>`
-  :`<h2>Plan automático: ${p.days} días</h2><p class="mut">${esc(g.n)} · básicos a ${g.c[0]}–${g.c[1]} reps, aislamiento a ${g.i[0]}–${g.i[1]}. Se ajusta a tu perfil (objetivo, días y prioridad).</p>${dayList(autoPlan(p))}
+  :`<h2>Plan automático: ${p.days} días</h2><p class="mut">${esc(g.n)}: básicos a ${g.c[0]}–${g.c[1]} reps, aislamiento a ${g.i[0]}–${g.i[1]}. Se ajusta a tu perfil (objetivo, días y prioridad).</p>${dayList(autoPlan(p))}
    <button class="btn" style="margin-top:14px" data-r="fromauto">Usar este plan como base y editarlo</button>`}
  </section>`;
  const sh=rEdit?'':`<section class="card"><h2>Compartir rutina</h2>
@@ -709,7 +721,7 @@ function vPlan(p){
 function vDatos(){
  return `<section class="card"><h2>Tus datos</h2>
  <p class="mut">Se guardan solo en este dispositivo, dentro de la app. No hay servidor ni cuenta: si borras los datos del navegador o desinstalas la app, se pierden. Exporta una copia de vez en cuando.</p>
- <p class="mut">${S.sessions.length} sesiones · ${S.weights.length} pesajes · ${S.meas.length} mediciones · ${(S.comp||[]).length} escaneos en este perfil.</p>
+ <p class="mut">${S.sessions.length} sesiones, ${S.weights.length} pesajes, ${S.meas.length} mediciones y ${(S.comp||[]).length} escaneos en este perfil.</p>
  <div class="row"><button class="btn" data-a="export">Exportar copia (.json)</button><button class="btn ghost" data-a="copy">Copiar como texto</button></div>
  <label style="margin-top:14px">Importar copia<input type="file" id="impFile" accept="application/json,.json"></label>
  <p class="mut">Acepta un archivo exportado desde esta app (reemplaza todos los perfiles) o el JSON de un solo perfil copiado con «Copiar todo como JSON» en la versión anterior (reemplaza solo el perfil activo).</p>
@@ -819,7 +831,7 @@ app.addEventListener('change',e=>{
  }
  if(t.id==='exSel'){exSel=t.value;render()}
  if(t.id==='measSel'){measSel=t.value;render()}
- if(t.dataset.f==='r'&&num(t.value)>0&&p.autoRest!==false){const n=draft.ex[+t.closest('.ex').dataset.i].n;startRest(restFor(n,p),'Descanso · '+n)}
+ if(t.dataset.f==='r'&&num(t.value)>0&&p.autoRest!==false){const n=draft.ex[+t.closest('.ex').dataset.i].n;startRest(restFor(n,p),'Descanso tras '+n)}
  if(t.hasAttribute('data-rsel')&&rEdit){
   const di=+t.closest('[data-di]').dataset.di,v=t.value;if(!v)return;
   if(v==='__new'){newExDay=di;render();return}
@@ -906,7 +918,7 @@ app.addEventListener('click',async e=>{
  if(a==='addset'){const s=draft.ex[i].sets,l=s.at(-1);s.push({w:l?l.w:'',r:''});saveDraft();render()}
  if(a==='rmset'){draft.ex[i].sets.splice(+b.dataset.j,1);saveDraft();render()}
  if(a==='rmex'){draft.ex.splice(i,1);saveDraft();render()}
- if(a==='rest'){const n=draft.ex[i].n;startRest(restFor(n,p),'Descanso · '+n)}
+ if(a==='rest'){const n=draft.ex[i].n;startRest(restFor(n,p),'Descanso tras '+n)}
  if(a==='wu'){const e=draft.ex[i],k=b.dataset.k,w=new Set(e.wu||[]);w.has(k)?w.delete(k):w.add(k);e.wu=[...w];saveDraft();refreshExtra(i)}
  if(a==='shimp'){importShared();render();window.scrollTo(0,0)}
  if(a==='shno'){shared=null;shareMsg='';render()}
