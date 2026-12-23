@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gym tracker</title>
+<meta name="claude:search" content="Página de traslado del registro de gimnasio Gym tracker a su app web. Lee los entrenos, pesajes, medidas y rutinas guardados en este artefacto y permite copiarlos para pegarlos en la app instalable. Diseño sobrio en grafito y tiza con tipografía condensada.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f3,#15181c);--card:light-dark(#fff,#1e2228);--ink:light-dark(#1d2127,#eceef1);--mut:light-dark(#646a74,#9aa1ab);--line:light-dark(#dfe2e0,#2e333b);--blue:light-dark(#1f4fd8,#5b80f2)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+header{background:#1d2127;color:#eceef1;padding:28px 16px 30px}
+.in{max-width:640px;margin:0 auto}
+h1,h2{font-stretch:72%;font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,9vw,48px)}h2{font-size:24px;margin-bottom:8px}
+header p{margin:10px 0 0;color:#b9bec6}
+main{max-width:640px;margin:0 auto;padding:18px 16px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px}
+.mut{color:var(--mut);font-size:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;border-radius:10px;border:0;background:var(--blue);color:#fff;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:12px 0}
+.nums div{padding:10px 12px;box-shadow:1px 1px 0 var(--line)}
+.nums b{display:block;font-stretch:72%;font-size:30px;font-weight:800;line-height:1.1}
+ol{padding-left:22px;margin:8px 0 0}li{margin:6px 0}
+textarea{width:100%;min-height:120px;margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:13px/1.4 ui-monospace,monospace}
+:focus-visible{outline:3px solid #f2b705;outline-offset:2px}
+</style>
+</head>
+<body>
+<header><div class="in">
+ <h1>Gym tracker ahora es una sola app</h1>
+ <p>La app se instala en el móvil, funciona sin conexión y puede guardar una copia en la nube. Este artefacto ya no registra entrenos: solo sirve para pasar tus datos a la app.</p>
+</div></header>
+<main>
+ <section class="card">
+  <h2>Tus datos en este artefacto</h2>
+  <p class="mut" id="st">Leyendo tus datos…</p>
+  <div class="nums" id="nums" hidden></div>
+  <div class="row"><button class="btn" id="copy" disabled>Copiar mis datos</button><a class="btn ghost" href="https://danieldelgado98.github.io/cosetes/">Abrir la app</a></div>
+  <p class="mut" id="msg" aria-live="polite"></p>
+  <textarea id="out" hidden readonly aria-label="Copia de tus datos"></textarea>
+ </section>
+ <section class="card">
+  <h2>Cómo pasarlos</h2>
+  <ol>
+   <li>Pulsa <b>Copiar mis datos</b>.</li>
+   <li>Abre la app (danieldelgado98.github.io/cosetes) en el móvil y añádela a la pantalla de inicio.</li>
+   <li>En la primera pantalla, o en Perfil si ya tienes uno, pega el texto en <b>O pega aquí una copia</b> y pulsa <b>Importar texto pegado</b>.</li>
+   <li>En Perfil, crea tu cuenta en <b>Copia en la nube</b> para no depender del móvil.</li>
+  </ol>
+  <p class="mut">Importar reemplaza los perfiles que tengas en la app por los de esta copia. Los datos siguen guardados aquí; no se borra nada.</p>
+ </section>
+</main>
+<script>
+{
+const $=s=>document.querySelector(s);
+const PP=(id,x)=>id==='main'?x:'p/'+id+'/'+x;
+const COLS=[['sessions','sessions'],['weights','peso'],['meas','medidas'],['comp','composicion']];
+let txt='';
+async function fetchData(db,id){
+ const r=await Promise.all([db.doc(PP(id,'gym/profile')).get(),db.doc(PP(id,'gym/routine')).get(),...COLS.map(([,c])=>db.collection(PP(id,c)).get().catch(()=>({docs:[]})))]);
+ const d={profile:r[0].exists?{...r[0].data()}:null,routine:r[1].exists?JSON.parse(JSON.stringify(r[1].data())):null,notes:{}};
+ COLS.forEach(([k],i)=>{d[k]=r[i+2].docs.map(x=>({...x.data()}))});
+ return d;
+}
+async function run(){
+ let db=null;
+ try{const c=window.claude;db=c&&c.use?await Promise.race([c.use('db'),new Promise((_,j)=>setTimeout(()=>j(new Error('tiempo de espera agotado')),10000))]):null}catch(e){db=null}
+ if(!db){$('#st').textContent='No se puede leer la base de datos de este artefacto desde aquí. Ábrelo desde Claude con tu cuenta.';return}
+ let list=[{id:'main',name:''}];
+ try{const s=await db.doc('gym/perfiles').get();const l=s.exists&&s.data().list;if(Array.isArray(l)&&l.length)list=l.map(x=>({id:String(x.id),name:String(x.name||'')}))}catch(e){}
+ const profiles=[];
+ for(const p of list){try{const d=await fetchData(db,p.id);profiles.push({id:p.id,name:p.name||(d.profile&&d.profile.name)||'',data:d})}catch(e){$('#st').textContent='No se pudieron leer los datos ('+(e&&e.message||e)+'). Recarga la página.';return}}
+ const has=profiles.filter(p=>p.data.profile||p.data.sessions.length);
+ if(!has.length){$('#st').textContent='Este artefacto no tiene datos guardados. Puedes empezar directamente en la app.';return}
+ txt=JSON.stringify({app:'gym-tracker',version:1,exported:new Date().toISOString(),active:'main',profiles});
+ const sum=k=>profiles.reduce((a,p)=>a+p.data[k].length,0);
+ $('#st').textContent=profiles.length+' perfil'+(profiles.length>1?'es':'')+': '+profiles.map(p=>p.name||'Sin nombre').join(', ')+'.';
+ const n=$('#nums');n.hidden=false;
+ n.innerHTML=[['Entrenos',sum('sessions')],['Pesajes',sum('weights')],['Medidas',sum('meas')],['Escaneos',sum('comp')]].map(([l,v])=>'<div><span class="mut">'+l+'</span><b>'+v+'</b></div>').join('');
+ $('#copy').disabled=false;
+}
+$('#copy').addEventListener('click',async()=>{
+ try{await navigator.clipboard.writeText(txt);$('#msg').textContent='Copiado. Ahora pégalo en la app.'}
+ catch(e){const o=$('#out');o.hidden=false;o.value=txt;o.focus();o.select();$('#msg').textContent='Tu navegador no deja copiar automáticamente. Copia el texto de abajo a mano.'}
+});
+run();
+}
+</script>
+</body>
+</html>

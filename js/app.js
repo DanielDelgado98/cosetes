@@ -52,9 +52,9 @@ const SPLITS={
     ['Pierna B',['Hip thrust','Prensa','Zancadas','Curl femoral','Gemelos de pie']]]
 };
 
-const EMPTY=()=>({profile:null,routine:null,sessions:[],weights:[],meas:[],comp:[]});
+const EMPTY=()=>({profile:null,routine:null,sessions:[],weights:[],meas:[],comp:[],notes:{}});
 let S=EMPTY(),ready=false,storageOk=true,shared=null,shareMsg='';
-let progSub='fuerza',wkOff=0,tab='hoy',draft=null,exSel=null,measSel='brazo',confirmDel=null,flash='',prBanner=null,rEdit=null,newExDay=-1,rErr='',sEdit=null,sErr='',pConfirm=false,ioMsg='';
+let progSub='fuerza',wkOff=0,tab='hoy',draft=null,exSel=null,measSel='brazo',confirmDel=null,flash='',prBanner=null,rEdit=null,newExDay=-1,rErr='',sEdit=null,sErr='',pConfirm=false,ioMsg='',swapI=-1,noteI=-1;
 /* perfiles: 'main' es el principal; cada perfil guarda sus datos en su propia clave */
 let PROFILES=[{id:'main',name:''}],PID='main';
 try{PID=localStorage.getItem('gym-active')||'main'}catch(e){}
@@ -64,13 +64,13 @@ const pName=(pr,i)=>(pr.id===PID&&S.profile&&S.profile.name)||pr.name||'Perfil '
 const LKEY=id=>(id??PID)==='main'?'gymapp-v1':'gymapp-v1-'+(id??PID);
 const DKEY=id=>(id??PID)==='main'?'gym-draft':'gym-draft-'+(id??PID);
 function save(){
- try{localStorage.setItem(LKEY(),JSON.stringify(S));storageOk=true}
+ try{localStorage.setItem(LKEY(),JSON.stringify(S));storageOk=true;clDirty()}
  catch(e){storageOk=false;flash='No se pudo guardar: el almacenamiento del navegador está lleno o bloqueado. Exporta una copia desde Perfil.'}
 }
 function readData(id){try{const d=JSON.parse(localStorage.getItem(LKEY(id))||'null');return d?Object.assign(EMPTY(),d):EMPTY()}catch(e){return EMPTY()}}
 function saveDraft(){try{localStorage.setItem(DKEY(),JSON.stringify(draft))}catch(e){}}
-function savePerfiles(){try{localStorage.setItem('gymapp-profiles',JSON.stringify(PROFILES.map(x=>({id:x.id,name:x.name||''}))))}catch(e){}}
-function resetView(){stopRest();draft=null;exSel=null;sEdit=null;rEdit=null;rErr='';sErr='';newExDay=-1;confirmDel=null;prBanner=null;wkOff=0;tab='hoy';flash='';pConfirm=false;ioMsg=''}
+function savePerfiles(){try{localStorage.setItem('gymapp-profiles',JSON.stringify(PROFILES.map(x=>({id:x.id,name:x.name||''}))));clDirty()}catch(e){}}
+function resetView(){stopRest();draft=null;exSel=null;sEdit=null;rEdit=null;rErr='';sErr='';newExDay=-1;confirmDel=null;prBanner=null;wkOff=0;tab='hoy';flash='';pConfirm=false;ioMsg='';swapI=-1;noteI=-1}
 function fixPid(){if(!PROFILES.some(x=>x.id==='main'))PROFILES.unshift({id:'main',name:''});if(!PROFILES.some(x=>x.id===PID))PID='main'}
 function loadProfiles(){try{const l=JSON.parse(localStorage.getItem('gymapp-profiles')||'null');if(Array.isArray(l)&&l.length)PROFILES=l.map(x=>({id:String(x.id),name:String(x.name||'')}))}catch(e){}fixPid()}
 function loadProfile(){
@@ -79,7 +79,7 @@ function loadProfile(){
  render();
 }
 function boot(){
- readShareHash();loadProfiles();loadProfile();
+ readShareHash();loadProfiles();loadProfile();clSync();
  /* pide almacenamiento persistente para que el navegador no borre los datos por falta de espacio */
  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 }
@@ -129,6 +129,7 @@ function cleanData(d){
  if(isArr(d.weights))out.weights=d.weights.filter(w=>ok(w,['id','date'])&&num(w.kg)>0).map(w=>({id:String(w.id),date:w.date,kg:num(w.kg)}));
  if(isArr(d.meas))out.meas=d.meas.filter(m=>ok(m,['id','date']));
  if(isArr(d.comp))out.comp=d.comp.filter(c=>ok(c,['id','date']));
+ if(d.notes&&typeof d.notes==='object')for(const [k,v] of Object.entries(d.notes))if(typeof v==='string'&&v.trim())out.notes[String(k)]=v.slice(0,500);
  return out;
 }
 /* acepta el archivo exportado por esta app (todos los perfiles) o el JSON copiado de un solo perfil */
@@ -150,6 +151,119 @@ function importJSON(txt){
  S=d;save();draft=null;try{localStorage.removeItem(DKEY())}catch(e){}
  const cur=PROFILES.find(x=>x.id===PID);if(cur&&S.profile&&S.profile.name){cur.name=S.profile.name;savePerfiles()}
  return 'Datos importados en este perfil: '+d.sessions.length+' sesiones, '+d.weights.length+' pesajes.';
+}
+
+/* ---------- copia en la nube (Supabase, opcional) ----------
+   Todos los perfiles se guardan como un único JSON por cuenta en la tabla `backups`.
+   La app sigue funcionando sin conexión: guarda en el móvil y sube los cambios cuando puede. */
+const CL=window.GYM_CLOUD||{},clOn=!!(CL.url&&CL.key);
+let cl=null,clMsg='',clBusy=false,clTimer=0,clLastPull=0;
+try{cl=JSON.parse(localStorage.getItem('gym-cloud')||'null')}catch(e){cl=null}
+function clStore(){try{cl?localStorage.setItem('gym-cloud',JSON.stringify(cl)):localStorage.removeItem('gym-cloud')}catch(e){}}
+/* v: cambios locales; sv: cambios ya subidos; last: updated_at de la copia remota que ya tenemos */
+function syncMeta(){try{return JSON.parse(localStorage.getItem('gym-sync')||'{}')||{}}catch(e){return {}}}
+function setSync(m){try{localStorage.setItem('gym-sync',JSON.stringify({...syncMeta(),...m}))}catch(e){}}
+const clDirtyNow=()=>{const m=syncMeta();return (m.v||0)>(m.sv||0)||!!m.first};
+function clDirty(){if(!clOn||!cl)return;setSync({v:(syncMeta().v||0)+1});clearTimeout(clTimer);clTimer=setTimeout(clSync,2500)}
+async function clFetch(path,opt={},auth=true){
+ const h={apikey:CL.key,'Content-Type':'application/json',...(opt.headers||{})};
+ if(auth){if(!cl)throw new Error('no has entrado');if(Date.now()>cl.exp-60e3)await clRefresh();h.Authorization='Bearer '+cl.at}
+ const r=await fetch(CL.url.replace(/\/+$/,'')+path,{method:opt.method||'GET',headers:h,body:opt.body});
+ if(r.status===401&&auth&&!opt.retry){await clRefresh();return clFetch(path,{...opt,retry:1},auth)}
+ const txt=await r.text();let j=null;try{j=txt?JSON.parse(txt):null}catch(e){}
+ if(!r.ok){const er=new Error((j&&(j.msg||j.message||j.error_description||j.error))||('error '+r.status));er.http=r.status;throw er}
+ return j;
+}
+function clSession(j){cl={at:j.access_token,rt:j.refresh_token,exp:Date.now()+(j.expires_in||3600)*1000,email:(j.user&&j.user.email)||(cl&&cl.email)||'',uid:(j.user&&j.user.id)||(cl&&cl.uid)};clStore()}
+async function clRefresh(){
+ try{clSession(await clFetch('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:cl.rt})},false))}
+ catch(e){if(e.http){cl=null;clStore();clMsg='Tu sesión ha caducado. Vuelve a entrar para seguir guardando en la nube.'}throw e}
+}
+const AUTHERR={'Invalid login credentials':'Correo o contraseña incorrectos.','User already registered':'Ya existe una cuenta con ese correo. Usa Entrar.','Email not confirmed':'Confirma tu correo con el enlace que te enviamos y vuelve a entrar.'};
+async function clAuth(email,pass,signup){
+ if(!/^\S+@\S+\.\S+$/.test(email))return 'Escribe un correo válido.';
+ if(pass.length<8)return 'La contraseña debe tener al menos 8 caracteres.';
+ let j;
+ try{j=await clFetch(signup?'/auth/v1/signup':'/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email,password:pass})},false)}
+ catch(e){return e.http?(AUTHERR[e.message]||'No se pudo entrar: '+e.message):'Sin conexión. Inténtalo cuando tengas internet.'}
+ if(!j||!j.access_token)return 'Te hemos enviado un correo para confirmar la cuenta. Ábrelo y luego entra aquí.';
+ clSession(j);
+ /* si en este móvil había otra cuenta, no se mezclan: se cargan los datos de la cuenta nueva */
+ const ow=syncMeta().owner;setSync(ow&&ow!==cl.uid?{replace:true,first:false,last:''}:{first:true,last:''});setSync({owner:cl.uid});
+ await clSync();return '';
+}
+function clLogout(){const ow=syncMeta().owner;cl=null;clStore();try{localStorage.setItem('gym-sync',JSON.stringify({owner:ow}))}catch(e){}clMsg='Has salido. Tus datos siguen en este móvil.'}
+/* une dos copias: perfiles y registros de ambas; si un registro está en las dos, gana el de `a` */
+function mergeAll(a,b){
+ const byId=(x,y)=>{const m=new Map();for(const r of y||[])m.set(String(r.id),r);for(const r of x||[])m.set(String(r.id),r);return [...m.values()]};
+ const ps=[...(a.profiles||[])];
+ for(const p of b.profiles||[])if(!ps.some(x=>x.id===p.id))ps.push(p);
+ return {...a,profiles:ps.slice(0,4).map(p=>{
+  const A=(a.profiles||[]).find(x=>x.id===p.id),B=(b.profiles||[]).find(x=>x.id===p.id);
+  if(!A||!B)return p;
+  const x=A.data||EMPTY(),y=B.data||EMPTY();
+  return {id:p.id,name:A.name||B.name,data:{profile:x.profile||y.profile,routine:x.routine||y.routine,notes:{...(y.notes||{}),...(x.notes||{})},
+   sessions:byId(x.sessions,y.sessions),weights:byId(x.weights,y.weights),meas:byId(x.meas,y.meas),comp:byId(x.comp,y.comp)}};
+ })};
+}
+/* sustituye los datos del móvil por una copia completa (sin marcarla como cambio local) */
+function applyAll(j){
+ const list=(j.profiles||[]).slice(0,4).map(p=>({id:String(p.id||'p'+uid()),name:String(p.name||''),data:cleanData(p.data)||EMPTY()}));
+ if(!list.length)return;
+ if(!list.some(p=>p.id==='main'))list[0].id='main';
+ for(const x of PROFILES)if(!list.some(p=>p.id===x.id))try{localStorage.removeItem(LKEY(x.id))}catch(e){}
+ for(const p of list)localStorage.setItem(LKEY(p.id),JSON.stringify(p.data));
+ PROFILES=list.map(p=>({id:p.id,name:p.name}));
+ try{localStorage.setItem('gymapp-profiles',JSON.stringify(PROFILES))}catch(e){}
+ if(!PROFILES.some(x=>x.id===PID)){PID='main';try{localStorage.setItem('gym-active',PID)}catch(e){}}
+ S=readData();
+}
+async function clPush(data){
+ const v=syncMeta().v||0;
+ const r=await clFetch('/rest/v1/backups?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=representation'},body:JSON.stringify({user_id:cl.uid,data})});
+ setSync({sv:v,first:false,last:r&&r[0]?r[0].updated_at:'',at:Date.now()});
+}
+async function clSync(){
+ if(!clOn||!cl||clBusy)return;clBusy=true;clearTimeout(clTimer);clTimer=0;let retry=0;
+ try{
+  const rows=await clFetch('/rest/v1/backups?select=data,updated_at&user_id=eq.'+encodeURIComponent(cl.uid));
+  const rem=rows&&rows[0],m=syncMeta();clLastPull=Date.now();
+  if(m.replace){
+   applyAll(rem?rem.data:{profiles:[{id:'main',name:'',data:EMPTY()}]});draft=null;resetView();
+   setSync({replace:false,sv:m.v||0,last:rem?rem.updated_at:'',at:Date.now()});render();return;
+  }
+  if(rem&&rem.updated_at!==m.last){
+   const dirty=clDirtyNow(),data=dirty?mergeAll(exportAll(),rem.data||{}):rem.data;
+   applyAll(data);
+   if(dirty)await clPush(exportAll());else setSync({last:rem.updated_at,first:false,at:Date.now()});
+   render();
+  }else if(!rem||clDirtyNow())await clPush(exportAll());
+  if(clMsg&&!/caducado/.test(clMsg))clMsg='';
+ }catch(e){retry=1;clMsg=e.http?'No se pudo sincronizar: '+e.message:'Sin conexión: los cambios se subirán cuando vuelva internet.'}
+ finally{
+  clBusy=false;if(tab==='perfil'&&S.profile&&!document.querySelector('#app :focus'))render();
+  /* cambios hechos mientras subía, o fallo de red: vuelve a intentarlo */
+  if(cl&&clDirtyNow()&&!clTimer)clTimer=setTimeout(clSync,retry?15000:3000);
+ }
+}
+function clSoon(){if(clOn&&cl&&Date.now()-clLastPull>30e3)clSync()}
+addEventListener('online',()=>clSync());
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')clSoon()});
+const fmtAgo=t=>{if(!t)return 'todavía no';const m=Math.round((Date.now()-t)/60e3);return m<1?'hace un momento':m<60?`hace ${m} min`:m<1440?`hace ${Math.round(m/60)} h`:new Date(t).toLocaleDateString('es-ES',{day:'numeric',month:'short'})};
+function cloudCard(first){
+ if(!clOn)return first?'':`<section class="card"><h2>Copia en la nube</h2><p class="mut">Esta instalación de la app no tiene la nube configurada, así que tus datos solo están en este móvil. Guarda una copia de seguridad de vez en cuando.</p></section>`;
+ if(cl){const m=syncMeta();return `<section class="card"><h2>Copia en la nube</h2><p>Guardando en la cuenta <b>${esc(cl.email)}</b>.</p><p class="mut">Última copia ${esc(fmtAgo(m.at))}${clDirtyNow()?'; hay cambios pendientes de subir':''}. Entra con la misma cuenta en otro móvil y tendrás tus datos.</p>
+  <div class="row"><button class="btn ghost sm" data-a="clsync">Sincronizar ahora</button><button class="btn ghost sm" data-a="clout">Salir</button></div>${clMsg?`<p class="tip warn">${esc(clMsg)}</p>`:''}</section>`}
+ return `<section class="card"><h2>${first?'¿Ya tienes cuenta?':'Copia en la nube'}</h2><p class="mut">${first?'Entra y recupero tus entrenos de la nube.':'Ahora tus datos solo están en este móvil. Crea una cuenta y se guardan también en la nube: si cambias o pierdes el móvil, entras y los recuperas.'}</p>
+ <div class="grid2"><label>Correo<input type="email" id="clEmail" autocomplete="username" value="${esc((cl&&cl.email)||'')}"></label><label>Contraseña<input type="password" id="clPass" autocomplete="current-password" minlength="8"></label></div>
+ <div class="row" style="margin-top:10px"><button class="btn" data-a="clin">Entrar</button><button class="btn ghost" data-a="clup">Crear cuenta</button></div>${clMsg?`<p class="tip warn">${esc(clMsg)}</p>`:''}</section>`;
+}
+/* aviso en Entrenar si los datos solo están en el móvil y hace tiempo que no se copian */
+function backupNag(){
+ if(clOn&&cl)return '';
+ let t=0;try{t=+localStorage.getItem('gym-lastcopy')||0}catch(e){}
+ if(S.sessions.length<3||Date.now()-t<14*864e5)return '';
+ return `<section class="card"><h3>Tus entrenos solo están en este móvil</h3><p class="mut">${clOn?'Crea una cuenta en Perfil y se guardarán también en la nube.':'Si pierdes el móvil o borras los datos del navegador, se pierden. Guarda una copia de seguridad desde Perfil.'}</p><button class="btn sm" data-a="goperfil">${clOn?'Activar copia en la nube':'Ir a copia de seguridad'}</button></section>`;
 }
 
 /* ---------- lógica ---------- */
@@ -516,7 +630,27 @@ function profileForm(p,first){
 }
 function newDraft(d){
  const ex=(d?d.ex:[]).map(e=>{const sc={sets:e.sets,lo:e.lo,hi:e.hi},sg=suggest(e.n,sc);return {n:e.n,sc,sets:Array.from({length:sc.sets},()=>({w:sg.w??'',r:''}))}});
- draft={day:d?d.name:'Libre',date:today(),ex};saveDraft();
+ draft={day:d?d.name:'Libre',date:today(),ex};swapI=-1;noteI=-1;saveDraft();
+}
+/* ejercicios por los que cambiar uno: primero los del mismo músculo */
+function knownEx(){return [...new Set([...Object.keys(LIB),...Object.keys((S.routine&&S.routine.lib)||{}),...allEx()])]}
+function swapOpts(n){
+ const m=info(n)[1],k=knownEx().filter(x=>x!==n&&!draft.ex.some(e=>e.n===x)).sort((a,b)=>a.localeCompare(b,'es'));
+ const same=k.filter(x=>info(x)[1]===m);return {same,other:k.filter(x=>info(x)[1]!==m)};
+}
+/* se puede guardar el cambio en la rutina si el ejercicio está en el día de hoy y no hay una rutina propia guardada sin usar */
+const canKeep=(n,p)=>draft.day!=='Libre'&&plan(p).some(d=>d.name===draft.day&&d.ex.some(x=>x.n===n))&&(isCustom()||!(S.routine&&S.routine.days&&S.routine.days.length));
+function swapPanel(e,p){
+ const o=swapOpts(e.n),opt=l=>l.map(n=>`<option>${esc(n)}</option>`).join('');
+ return `<div class="xedit"><label>Cambiar ${esc(e.n)} por<select id="swapSel">${o.same.length?`<optgroup label="${esc(info(e.n)[1])}">${opt(o.same)}</optgroup>`:''}${o.other.length?`<optgroup label="Otros">${opt(o.other)}</optgroup>`:''}</select></label>
+  ${canKeep(e.n,p)?`<label>Cuánto tiempo<select id="swapKeep"><option value="0">Solo hoy</option><option value="1">Desde hoy, también en la rutina${isCustom()?'':' (tu plan pasa a ser «Mi rutina»)'}</option></select></label>`:''}
+  <p class="mut">Mantiene las series y el rango de reps de este hueco${e.sc?': '+e.sc.sets+'×'+e.sc.lo+'–'+e.sc.hi:''}.</p>
+  <div class="row"><button class="btn sm" data-a="swapok">Cambiar</button><button class="btn ghost sm" data-a="swapclose">Cancelar</button></div></div>`;
+}
+function notePanel(e){
+ const v=(S.notes||{})[e.n]||'';
+ return `<div class="xedit"><label>Nota para ${esc(e.n)}<textarea id="noteIn" rows="2" maxlength="500" placeholder="Asiento en el 4, agarre cerrado, molestia en el hombro…">${esc(v)}</textarea></label><p class="mut">Se queda guardada y te la enseño cada vez que hagas este ejercicio.</p>
+  <div class="row"><button class="btn sm" data-a="notesave">Guardar nota</button><button class="btn ghost sm" data-a="noteclose">Cancelar</button>${v?'<button class="btn ghost sm" data-a="notedel">Borrar nota</button>':''}</div></div>`;
 }
 /* pesos de las series: los apuntados o, si no hay, el sugerido */
 function setWs(e,sg){const ws=[...new Set(e.sets.map(s=>num(s.w)).filter(x=>x>0))];return ws.length?ws:sg.w>0?[sg.w]:[]}
@@ -544,25 +678,28 @@ function vHoy(p){
   return `<div class="ex" data-i="${i}">
    <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h3><span class="no">${i+1}</span>${esc(e.n)}</h3><span class="pill">${sc.sets}×${sc.lo}–${sc.hi}</span></div>
    <div class="tag"><span>${esc(info(e.n)[1])}, ${info(e.n)[0]==='c'?'básico':'aislamiento'}</span>${ls?`<span>Última vez el ${esc(fmtD(ls.date))}</span>`:''}</div>
+   ${(S.notes||{})[e.n]&&noteI!==i?`<p class="xnote"><b>Tu nota</b> ${esc(S.notes[e.n])}</p>`:''}
+   ${noteI===i?notePanel(e):''}${swapI===i?swapPanel(e,p):''}
    <details class="sug k-${sg.k}"><summary>${sg.k==='new'||sg.w==null?'Primera vez: elige peso':esc(SGL[sg.k]+fmtN(sg.w)+' kg')}</summary><p>${esc(sg.txt)}</p></details>
    <div class="xtra">${exExtra(e,i,p,sg)}</div>
    <div class="sets pv"><span></span><span class="mut">Anterior</span><span class="mut" style="text-align:center">kg</span><span class="mut" style="text-align:center">reps</span><span></span>
    ${e.sets.map((s,j)=>{const q=ls&&ls.sets[j];return `<span class="n">${j+1}</span><span class="prev">${q?esc(fmtN(q.w))+'×'+esc(q.r):'—'}</span><input inputmode="decimal" data-f="w" data-j="${j}" value="${esc(s.w)}" placeholder="${esc(sg.w??'kg')}" aria-label="Peso serie ${j+1}"><input inputmode="numeric" data-f="r" data-j="${j}" value="${esc(s.r)}" placeholder="${esc(sg.r)}" aria-label="Reps serie ${j+1}"><button class="x" data-a="rmset" data-j="${j}" aria-label="Quitar serie">×</button>`}).join('')}
    </div>
-   <div class="row" style="margin-top:8px"><button class="btn ghost sm" data-a="addset">+ Serie</button><button class="btn ghost sm" data-a="rest">Descanso ${esc(fmtN(restFor(e.n,p)/60))} min</button><button class="btn ghost sm" data-a="rmex">Quitar</button></div>
+   <div class="row" style="margin-top:8px"><button class="btn ghost sm" data-a="addset">+ Serie</button><button class="btn ghost sm" data-a="rest">Descanso ${esc(fmtN(restFor(e.n,p)/60))} min</button><button class="btn ghost sm" data-a="swap" aria-expanded="${swapI===i}">Cambiar</button><button class="btn ghost sm" data-a="note" aria-expanded="${noteI===i}">${(S.notes||{})[e.n]?'Editar nota':'Nota'}</button><button class="btn ghost sm" data-a="rmex">Quitar</button></div>
   </div>`;
  }).join('');
  const known=[...new Set([...Object.keys(LIB),...Object.keys((S.routine&&S.routine.lib)||{}),...allEx()])].filter(n=>!draft.ex.some(e=>e.n===n)).sort((a,b)=>a.localeCompare(b,'es'));
  const dowT=(parseD(today()).getDay()+6)%7,lw=dowT<=1?weekStats(-1):null;
  const wkCard=lw&&lw.ss.length?`<section class="card"><h3>Tu resumen de la semana pasada está listo</h3><p class="mut">${lw.ss.length} entrenos, ${lw.sets} series y ${lw.prs.length} récords</p><button class="btn sm" data-go="-1">Ver resumen</button></section>`:'';
  const insCard=`<details class="card fold"${S.sessions.length?'':' open'}><summary><h2>Sugerencias<span class="cnt">${insA.length}</span></h2></summary>${ins}</details>`;
- return sharedCard()+pr+`<section class="card plain">
+ return sharedCard()+pr+backupNag()+`<section class="card plain">
   <h2>Entreno de hoy</h2>
   <div class="chips">${days.map(d=>`<button class="chip${d.name===draft.day?' on':''}" data-day="${esc(d.name)}">${esc(d.name)}</button>`).join('')}<button class="chip${draft.day==='Libre'?' on':''}" data-day="__libre">Libre</button></div>
   <label style="margin-top:12px">Fecha<input type="date" id="dDate" value="${esc(draft.date)}" max="${today()}"></label>
   <div id="exList">${exCards||'<p class="mut">Sesión libre: añade los ejercicios que vayas haciendo.</p>'}</div>
   <div class="row" style="margin-top:16px"><select id="addSel" style="flex:1;margin:0" aria-label="Ejercicio a añadir"><option value="">Añadir ejercicio…</option>${known.map(n=>`<option>${esc(n)}</option>`).join('')}</select><button class="btn ghost" data-a="addex">Añadir</button></div>
   <p class="mut">Deja vacía la serie que no hagas; solo se guardan las que tengan reps.</p>
+  <label style="margin-top:12px">Notas de la sesión (opcional)<textarea id="dNote" rows="2" maxlength="1000" placeholder="Cómo te has encontrado, molestias, gimnasio lleno…">${esc(draft.note||'')}</textarea></label>
   <button class="btn big" style="margin-top:6px" data-a="save">Guardar sesión</button>
   ${flash?`<p class="note">${esc(flash)}</p>`:''}
  </section>`+wkCard+insCard;
@@ -597,6 +734,7 @@ function vSessEdit(p){
  return `<section class="card"><h2>Editar entreno</h2>
  <p class="mut">Corrige pesos, reps, series, ejercicios, fecha o día. Al guardar se recalculan los récords, el 1RM estimado, las sugerencias de peso, el historial y el resumen semanal.</p>
  <div class="grid2"><label>Día<select id="sDay">${names.map(n=>`<option${n===sEdit.day?' selected':''}>${esc(n)}</option>`).join('')}</select></label><label>Fecha<input type="date" id="sDate" value="${esc(sEdit.date)}" max="${today()}"></label></div>
+ <label style="margin-top:10px">Notas de la sesión<textarea id="sNote" rows="2" maxlength="1000">${esc(sEdit.note||'')}</textarea></label>
  ${sEdit.ex.map((e,i)=>`<div class="ex sx" data-si="${i}">
   <div class="row" style="justify-content:space-between"><h3>${esc(e.n)}</h3><button class="btn ghost sm" data-s="rmex">Quitar ejercicio</button></div>
   <div class="sets" style="margin-top:8px"><span></span><span class="mut" style="text-align:center">kg</span><span class="mut" style="text-align:center">reps</span><span></span>
@@ -651,7 +789,7 @@ function vProg(p){
   ${chartSVG('cM')}`:''}
  </section></div>
  <div${sub('hist')}><section class="card"><h2>Historial</h2>
- ${sess.length?sess.map(s=>{const np=prsFor(s).length;return `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0"><div><b>${esc(s.day)}</b> ${np?`<span class="pill pr">PR ×${np}</span>`:''}<br><span class="mut">${esc(fmtD(s.date))}: ${(s.ex||[]).length} ejercicios, ${(s.ex||[]).reduce((a,e)=>a+e.sets.length,0)} series, ${Math.round((s.ex||[]).reduce((a,e)=>a+e.sets.reduce((b,x)=>b+x.w*x.r,0),0)).toLocaleString('es-ES')} kg volumen</span></div>
+ ${sess.length?sess.map(s=>{const np=prsFor(s).length;return `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0"><div><b>${esc(s.day)}</b> ${np?`<span class="pill pr">PR ×${np}</span>`:''}<br><span class="mut">${esc(fmtD(s.date))}: ${(s.ex||[]).length} ejercicios, ${(s.ex||[]).reduce((a,e)=>a+e.sets.length,0)} series, ${Math.round((s.ex||[]).reduce((a,e)=>a+e.sets.reduce((b,x)=>b+x.w*x.r,0),0)).toLocaleString('es-ES')} kg volumen</span>${s.note?`<br><span class="snote">${esc(s.note)}</span>`:''}</div>
   <div class="row"><button class="btn ghost sm" data-edit="${esc(s.id)}">Editar</button>${confirmDel===s.id?`<button class="btn red sm" data-del="${esc(s.id)}">¿Borrar?</button>`:`<button class="btn ghost sm" data-ask="${esc(s.id)}">Borrar</button>`}</div></div>`}).join(''):'<p class="mut">Aún no hay sesiones.</p>'}
  </section></div>`;
 }
@@ -720,16 +858,17 @@ function vPlan(p){
 }
 function vDatos(){
  return `<section class="card"><h2>Tus datos</h2>
- <p class="mut">Se guardan solo en este dispositivo, dentro de la app. No hay servidor ni cuenta: si borras los datos del navegador o desinstalas la app, se pierden. Exporta una copia de vez en cuando.</p>
+ <p class="mut">${clOn&&cl?'Se guardan en este móvil y en tu copia en la nube.':'Se guardan en este móvil, dentro de la app. Si borras los datos del navegador o desinstalas la app sin copia, se pierden.'}</p>
  <p class="mut">${S.sessions.length} sesiones, ${S.weights.length} pesajes, ${S.meas.length} mediciones y ${(S.comp||[]).length} escaneos en este perfil.</p>
- <div class="row"><button class="btn" data-a="export">Exportar copia (.json)</button><button class="btn ghost" data-a="copy">Copiar como texto</button></div>
+ <div class="row"><button class="btn" data-a="export">Exportar copia (.json)</button><button class="btn ghost" data-a="copy">Copiar copia de seguridad</button></div>
  <label style="margin-top:14px">Importar copia<input type="file" id="impFile" accept="application/json,.json"></label>
+ <label style="margin-top:12px">O pega aquí una copia<textarea id="impTxt" rows="3" placeholder="Pega el texto copiado con «Copiar copia de seguridad»"></textarea></label><button class="btn ghost sm" data-a="imptxt" style="margin-top:8px">Importar texto pegado</button>
  <p class="mut">Acepta un archivo exportado desde esta app (reemplaza todos los perfiles) o el JSON de un solo perfil copiado con «Copiar todo como JSON» en la versión anterior (reemplaza solo el perfil activo).</p>
  ${ioMsg?`<p class="tip">${esc(ioMsg)}</p>`:''}
  </section>`;
 }
 function vPerfil(p){
- return profileForm(p,false)+vDatos()+`<section class="card"><h2>Perfiles</h2>
+ return profileForm(p,false)+cloudCard(false)+vDatos()+`<section class="card"><h2>Perfiles</h2>
  <p class="mut">Cada perfil tiene sus propios datos: perfil, rutina, entrenos, récords, pesajes, medidas y escaneos. Nada se mezcla. Cambias de perfil con los botones de la cabecera; la app recuerda el último que usaste.</p>
  ${PROFILES.map((x,i)=>`<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0"><b>${esc(pName(x,i))}</b>${x.id===PID?'<span class="pill">Activo</span>':`<button class="btn ghost sm" data-pid="${esc(x.id)}">Cambiar</button>`}</div>`).join('')}
  ${PROFILES.length<4?'<button class="btn ghost" data-pnew="1" style="margin-top:12px">+ Añadir perfil</button>':''}
@@ -746,7 +885,7 @@ function render(){
   $('#nav').hidden=true;
   app.innerHTML=(shared?'<section class="card"><p style="margin:0"><b>Tienes una rutina compartida pendiente.</b> Crea tu perfil y te la ofrezco para importarla.</p></section>':shareMsg?`<section class="card"><p class="tip warn" style="margin:0">${esc(shareMsg)}</p></section>`:'')+profileForm(null,true)
    +(PID!=='main'?'<section class="card"><p class="mut">¿Lo has creado sin querer? Puedes descartar este perfil vacío.</p><button class="btn ghost" data-a="pdrop">Descartar perfil</button></section>':'')
-   +`<section class="card"><h2>¿Vienes de la versión anterior?</h2><p class="mut">Importa la copia que exportaste para recuperar tus entrenos.</p><label>Importar copia<input type="file" id="impFile" accept="application/json,.json"></label>${ioMsg?`<p class="tip">${esc(ioMsg)}</p>`:''}</section>`
+   +`<section class="card"><h2>¿Tienes una copia de tus datos?</h2><p class="mut">Importa el archivo exportado o pega el texto copiado desde la app o desde el artefacto de Claude.</p><label>Importar copia<input type="file" id="impFile" accept="application/json,.json"></label><label style="margin-top:12px">O pega aquí una copia<textarea id="impTxt" rows="3" placeholder="Pega el texto copiado con «Copiar copia de seguridad»"></textarea></label><button class="btn ghost sm" data-a="imptxt" style="margin-top:8px">Importar texto pegado</button>${ioMsg?`<p class="tip">${esc(ioMsg)}</p>`:''}</section>`+cloudCard(true)
    +(flash?`<p class="note">${esc(flash)}</p>`:'');
   flash='';return;
  }
@@ -818,6 +957,8 @@ app.addEventListener('input',e=>{
  const t=e.target;
  if(t.dataset.f){const i=+t.closest('.ex').dataset.i,j=+t.dataset.j;draft.ex[i].sets[j][t.dataset.f]=t.value;saveDraft();if(t.dataset.f==='w')refreshExtra(i)}
  if(t.id==='dDate'){draft.date=t.value||today();saveDraft()}
+ if(t.id==='dNote'){draft.note=t.value;saveDraft()}
+ if(sEdit&&t.id==='sNote')sEdit.note=t.value;
  if(sEdit){if(t.dataset.sf){const i=+t.closest('.sx').dataset.si,j=+t.dataset.j;sEdit.ex[i].sets[j][t.dataset.sf]=t.value}if(t.id==='sDate')sEdit.date=t.value;if(t.id==='sDay')sEdit.day=t.value}
  if(t.dataset.rf&&rEdit){const di=+t.closest('[data-di]').dataset.di,f=t.dataset.rf;if(f==='name')rEdit.days[di].name=t.value;else{const ei=+t.closest('[data-ei]').dataset.ei;rEdit.days[di].ex[ei][f]=num(t.value)}}
 });
@@ -863,7 +1004,8 @@ app.addEventListener('click',async e=>{
    if(!/^\d{4}-\d{2}-\d{2}$/.test(sEdit.date||'')){sErr='Pon una fecha válida.';render();return}
    if(sEdit.date>today()){sErr='La fecha no puede ser futura.';render();return}
    const old=S.sessions.find(x=>x.id===sEdit.id)||{};
-   const s={...old,id:sEdit.id,ts:old.ts||sEdit.ts||new Date().toISOString(),date:sEdit.date,day:sEdit.day,ex,edited:new Date().toISOString()};
+   const s={...old,id:sEdit.id,ts:old.ts||sEdit.ts||new Date().toISOString(),date:sEdit.date,day:sEdit.day,ex,edited:new Date().toISOString()},nt=String(sEdit.note||'').trim().slice(0,1000);
+   if(nt)s.note=nt;else delete s.note;
    S.sessions=S.sessions.map(x=>x.id===s.id?s:x);
    sEdit=null;sErr='';
    if(draft&&draft.day!=='Libre'&&!draft.ex.some(e=>e.sets.some(z=>String(z.r??'').trim()))){const d0=draft.date,d=plan(p).find(x=>x.name===draft.day);if(d){newDraft(d);draft.date=d0;saveDraft()}}
@@ -914,10 +1056,32 @@ app.addEventListener('click',async e=>{
   return;
  }
  const a=b.dataset.a;if(!a)return;
+ if(await dataAct(a))return;
  const exEl=b.closest('.ex'),i=exEl?+exEl.dataset.i:-1;
  if(a==='addset'){const s=draft.ex[i].sets,l=s.at(-1);s.push({w:l?l.w:'',r:''});saveDraft();render()}
  if(a==='rmset'){draft.ex[i].sets.splice(+b.dataset.j,1);saveDraft();render()}
- if(a==='rmex'){draft.ex.splice(i,1);saveDraft();render()}
+ if(a==='rmex'){draft.ex.splice(i,1);swapI=-1;noteI=-1;saveDraft();render()}
+ if(a==='swap'){swapI=swapI===i?-1:i;noteI=-1;render();const el=$('#swapSel');if(el)el.focus()}
+ if(a==='swapclose'){swapI=-1;render()}
+ if(a==='swapok'){
+  const old=draft.ex[i],n=$('#swapSel').value;if(!n||n===old.n)return;
+  const keep=canKeep(old.n,p)&&$('#swapKeep')&&$('#swapKeep').value==='1',sc=old.sc||schemeFor(old.n,p),sg=suggest(n,sc);
+  draft.ex[i]={n,sc:{sets:sc.sets,lo:sc.lo,hi:sc.hi},sets:Array.from({length:Math.max(1,old.sets.length)},()=>({w:sg.w??'',r:''}))};
+  if(keep){
+   if(!isCustom())S.routine={mode:'custom',days:JSON.parse(JSON.stringify(autoPlan(p))),lib:(S.routine&&S.routine.lib)||{}};
+   const d=S.routine.days.find(x=>x.name===draft.day),x=d&&d.ex.find(y=>y.n===old.n);if(x)x.n=n;
+   S.routine.lib=S.routine.lib||{};if(!LIB[n]&&!S.routine.lib[n])S.routine.lib[n]=info(n);
+   save();
+  }
+  swapI=-1;saveDraft();
+  flash=keep?`${n} sustituye a ${old.n} en ${draft.day} desde hoy.`:`Hoy haces ${n} en lugar de ${old.n}.`;render();
+ }
+ if(a==='note'){noteI=noteI===i?-1:i;swapI=-1;render();const el=$('#noteIn');if(el)el.focus()}
+ if(a==='noteclose'){noteI=-1;render()}
+ if(a==='notesave'||a==='notedel'){
+  const n=draft.ex[i].n,v=a==='notesave'?$('#noteIn').value.trim().slice(0,500):'';S.notes=S.notes||{};
+  if(v)S.notes[n]=v;else delete S.notes[n];noteI=-1;save();render();
+ }
  if(a==='rest'){const n=draft.ex[i].n;startRest(restFor(n,p),'Descanso tras '+n)}
  if(a==='wu'){const e=draft.ex[i],k=b.dataset.k,w=new Set(e.wu||[]);w.has(k)?w.delete(k):w.add(k);e.wu=[...w];saveDraft();refreshExtra(i)}
  if(a==='shimp'){importShared();render();window.scrollTo(0,0)}
@@ -929,17 +1093,27 @@ app.addEventListener('click',async e=>{
   const ex=draft.ex.map(x=>({n:x.n,sets:x.sets.map(s=>({w:num(s.w)??0,r:num(s.r)})).filter(s=>s.r>0&&s.w>=0)})).filter(x=>x.sets.length);
   if(!ex.length){flash='Apunta al menos una serie con reps antes de guardar.';render();return}
   const date=/^\d{4}-\d{2}-\d{2}$/.test(draft.date||'')&&draft.date<=today()?draft.date:today();
-  const s={id:uid(),ts:new Date().toISOString(),date,day:draft.day,ex};
+  const s={id:uid(),ts:new Date().toISOString(),date,day:draft.day,ex},nt=String(draft.note||'').trim().slice(0,1000);if(nt)s.note=nt;
   S.sessions.push(s);prBanner=prsFor(s);stopRest();
   save();
   if(storageOk)flash=`Sesión guardada: ${ex.length} ejercicios, ${ex.reduce((a,x)=>a+x.sets.length,0)} series.`;
   const days=plan(p),k=days.findIndex(d=>d.name===s.day);newDraft(days[(k+1)%days.length]);
   render();window.scrollTo(0,0);
  }
- if(a==='export'){download();ioMsg='Copia descargada.';render()}
- if(a==='copy'){try{await navigator.clipboard.writeText(JSON.stringify(exportAll(),null,1));ioMsg='Copiado al portapapeles.'}catch(err){ioMsg='Tu navegador no permite copiar.'}render()}
+ if(a==='export'){download();copied();ioMsg='Copia descargada.';render()}
+ if(a==='copy'){try{await navigator.clipboard.writeText(JSON.stringify(exportAll(),null,1));copied();ioMsg='Copiado. Guárdalo en una nota o envíatelo por correo.'}catch(err){ioMsg='Tu navegador no permite copiar.'}render()}
 });
 
+function copied(){try{localStorage.setItem('gym-lastcopy',String(Date.now()))}catch(e){}}
+/* acciones que también existen antes de crear el perfil (copia en la nube e importar texto) */
+async function dataAct(a){
+ if(a==='clin'||a==='clup'){clMsg='Conectando…';const em=$('#clEmail').value.trim(),pw=$('#clPass').value;render();clMsg=await clAuth(em,pw,a==='clup');if(!clMsg&&cl&&S.profile)flash='Copia en la nube activada.';render();return true}
+ if(a==='clsync'){clMsg='';await clSync();render();return true}
+ if(a==='clout'){clLogout();render();return true}
+ if(a==='goperfil'){tab='perfil';render();window.scrollTo(0,0);return true}
+ if(a==='imptxt'){const t=$('#impTxt').value.trim();if(!t)return true;const msg=importJSON(t);ioMsg=msg;flash=msg;render();return true}
+ return false;
+}
 /* si otra pestaña cambia los datos, recarga para no pisarlos */
 addEventListener('hashchange',()=>{if(shareCode(location.hash)){readShareHash();if(S.profile)tab='hoy';render();window.scrollTo(0,0)}});
 addEventListener('storage',e=>{if(e.key===LKEY()||e.key==='gymapp-profiles'){loadProfiles();S=readData();render()}});
