@@ -12,17 +12,32 @@ const fmtN=n=>(Math.round(n*10)/10).toLocaleString('es-ES');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 
 const LIB={
- 'Press banca':['c','Pecho','b'],'Press inclinado mancuernas':['c','Pecho'],'Aperturas en polea':['i','Pecho'],'Fondos':['c','Tríceps'],
+ 'Press banca':['c','Pecho','b'],'Press inclinado mancuernas':['c','Pecho','m'],'Aperturas en polea':['i','Pecho'],'Fondos':['c','Tríceps'],
  'Dominadas':['c','Espalda'],'Remo con barra':['c','Espalda','b'],'Jalón al pecho':['c','Espalda'],'Remo en polea':['c','Espalda'],
- 'Press militar':['c','Hombro','b'],'Elevaciones laterales':['i','Hombro'],'Face pull':['i','Hombro'],
+ 'Press militar':['c','Hombro','b'],'Elevaciones laterales':['i','Hombro','m'],'Face pull':['i','Hombro'],
  'Sentadilla':['c','Pierna','b'],'Peso muerto rumano':['c','Pierna','b'],'Prensa':['c','Pierna'],'Zancadas':['c','Pierna'],'Hip thrust':['c','Pierna','b'],
  'Curl femoral':['i','Pierna'],'Extensión de cuádriceps':['i','Pierna'],'Gemelos de pie':['i','Gemelo'],
- 'Curl con barra':['i','Bíceps','b'],'Curl martillo':['i','Bíceps'],'Curl inclinado':['i','Bíceps'],
+ 'Curl con barra':['i','Bíceps','b'],'Curl martillo':['i','Bíceps','m'],'Curl inclinado':['i','Bíceps','m'],
  'Press francés':['i','Tríceps'],'Extensión tríceps polea':['i','Tríceps'],
  'Crunch':['i','Core'],'Crunch en polea':['i','Core'],'Elevaciones de piernas colgado':['i','Core'],'Rueda abdominal':['i','Core'],'Pallof press':['i','Core'],
+
+ /* con mancuernas, para cuando no hay barra, máquina o polea libre ('m': el peso es el de cada mancuerna) */
+ 'Press banca con mancuernas':['c','Pecho','m'],'Aperturas con mancuernas':['i','Pecho','m'],
+ 'Remo con mancuerna':['c','Espalda','m'],'Pullover con mancuerna':['i','Espalda','m'],
+ 'Press militar con mancuernas':['c','Hombro','m'],'Pájaros con mancuernas':['i','Hombro','m'],
+ 'Curl con mancuernas':['i','Bíceps','m'],'Extensión tríceps con mancuerna':['i','Tríceps','m'],'Patada de tríceps':['i','Tríceps','m'],
+ 'Sentadilla goblet':['c','Pierna','m'],'Sentadilla búlgara':['c','Pierna','m'],'Peso muerto rumano con mancuernas':['c','Pierna','m'],'Gemelos con mancuernas':['i','Gemelo','m'],
  /* cardio: cada serie es un bloque; reps = minutos y peso = km (opcional) */
  'Cinta':['k','Cardio'],'Bicicleta estática':['k','Cardio'],'Elíptica':['k','Cardio'],'Remo ergómetro':['k','Cardio'],'Escaladora':['k','Cardio']
 };
+/* equivalentes con mancuernas de los ejercicios de barra, máquina o polea */
+const ALT={'Press banca':['Press banca con mancuernas'],'Aperturas en polea':['Aperturas con mancuernas'],'Remo con barra':['Remo con mancuerna'],'Remo en polea':['Remo con mancuerna'],
+ 'Jalón al pecho':['Pullover con mancuerna','Remo con mancuerna'],'Press militar':['Press militar con mancuernas'],'Face pull':['Pájaros con mancuernas'],
+ 'Sentadilla':['Sentadilla goblet','Sentadilla búlgara'],'Prensa':['Sentadilla goblet','Sentadilla búlgara'],'Extensión de cuádriceps':['Sentadilla búlgara','Sentadilla goblet'],
+ 'Peso muerto rumano':['Peso muerto rumano con mancuernas'],'Curl femoral':['Peso muerto rumano con mancuernas'],'Hip thrust':['Sentadilla búlgara'],'Gemelos de pie':['Gemelos con mancuernas'],
+ 'Curl con barra':['Curl con mancuernas'],'Press francés':['Extensión tríceps con mancuerna'],'Extensión tríceps polea':['Extensión tríceps con mancuerna','Patada de tríceps'],'Crunch en polea':['Crunch']};
+/* unilateral: el mismo ejercicio a una mano o una pierna, con su propio historial; las reps son por lado */
+const UNI=' unilateral';
 const MUSCLES=['Pecho','Espalda','Hombro','Bíceps','Tríceps','Pierna','Gemelo','Core','Otro'];
 const GOALS={
  hip:{n:'Hipertrofia',c:[6,10],i:[10,15],s:3,kcal:300,prot:2,wk:[0.25,0.5]},
@@ -270,7 +285,7 @@ function backupNag(){
 }
 
 /* ---------- lógica ---------- */
-const info=n=>LIB[n]||(S.routine&&S.routine.lib&&S.routine.lib[n])||(rEdit&&rEdit.lib&&rEdit.lib[n])||['i','Otro'];
+const info=n=>typeof n==='string'&&n.endsWith(UNI)&&n.length>UNI.length?uniInfo(n.slice(0,-UNI.length)):LIB[n]||(S.routine&&S.routine.lib&&S.routine.lib[n])||(rEdit&&rEdit.lib&&rEdit.lib[n])||['i','Otro'];
 const sorted=()=>[...S.sessions].sort((a,b)=>(a.date+a.ts).localeCompare(b.date+b.ts));
 const wSorted=()=>[...S.weights].sort((a,b)=>(a.date+a.id).localeCompare(b.date+b.id));
 const mSorted=()=>[...S.meas].sort((a,b)=>a.date.localeCompare(b.date));
@@ -283,7 +298,11 @@ const restFor=(n,p)=>info(n)[0]==='c'?(p.restC||150):(p.restI||75);
 
 /* ---------- barra, discos y calentamiento ---------- */
 const DEF_PLATES=[25,20,15,10,5,2.5,1.25];
+function uniInfo(b){const x=info(b);return [x[0],x[1],x[2]==='b'?'':x[2]||'','u']}
 const isBar=n=>info(n)[2]==='b';
+const isDb=n=>info(n)[2]==='m';
+const isUni=n=>info(n)[3]==='u';
+const uniBase=n=>isUni(n)?n.slice(0,-UNI.length):n;
 const isCardio=n=>info(n)[0]==='k';
 const r2=x=>Math.round(x*100)/100;
 const fmtP=n=>r2(n).toLocaleString('es-ES',{maximumFractionDigits:2});
@@ -366,7 +385,7 @@ function decodeRoutine(code){
  for(const e of Array.isArray(j.l)?j.l.slice(0,60):[]){
   if(!Array.isArray(e)||!Array.isArray(e[1]))continue;
   const n=str(e[0],40),[t,m,b]=e[1];
-  if(n&&!LIB[n]&&(t==='c'||t==='i')&&MUSCLES.includes(m))lib[n]=b==='b'?[t,m,'b']:[t,m];
+  if(n&&!LIB[n]&&(t==='c'||t==='i')&&MUSCLES.includes(m))lib[n]=b==='b'||b==='m'?[t,m,b]:[t,m];
   else if(n&&!LIB[n]&&t==='k')lib[n]=['k','Cardio'];
  }
  const days=[];
@@ -431,6 +450,7 @@ function suggest(name,sc){
   const l=h.at(-1),min=l.sets.reduce((a,x)=>a+x.r,0),km=l.sets.reduce((a,x)=>a+x.w,0);
   return {w:null,r:Math.min(sc.hi,Math.max(sc.lo,min)),k:'cardio',txt:`La última vez (${fmtD(l.date)}): ${fmtN(min)} min${km>0?', '+fmtN(km)+' km':''}. Iguálalo o suma 1–2 minutos o algo más de distancia.`};
  }
+ if(!h.length&&isUni(name)){const bh=hist(uniBase(name));if(bh.length){const top=Math.max(...bh.at(-1).sets.map(x=>x.w));if(top>0){const w=isDb(name)?top:r05(top/2);return {w,r:sc.hi,k:'new',txt:isDb(name)?`Primera vez a una mano: prueba con la misma mancuerna que a dos manos (${fmtN(w)} kg) y haz las reps de cada lado.`:`Primera vez a una mano: empieza con la mitad del peso que mueves con los dos lados (${fmtN(w)} kg) y haz las reps de cada lado.`}}}}
  if(!h.length&&info(name)[1]==='Core')return {w:null,r:sc.hi,k:'new',txt:`Primera vez: si lo haces sin peso, deja «kg» vacío y apunta solo las reps (entre ${sc.lo} y ${sc.hi}). Si usas disco o polea, pon el peso.`};
  if(!h.length)return {w:null,r:sc.hi,k:'new',txt:`Primera vez: elige un peso con el que acabes cada serie a 2–3 reps del fallo, entre ${sc.lo} y ${sc.hi} reps.`};
  const last=h.at(-1).sets,top=Math.max(...last.map(s=>s.w)),maxR=Math.max(...last.map(s=>s.r));
@@ -655,13 +675,16 @@ function newDraft(d){
 function knownEx(){return [...new Set([...Object.keys(LIB),...Object.keys((S.routine&&S.routine.lib)||{}),...allEx()])]}
 function swapOpts(n){
  const m=info(n)[1],k=knownEx().filter(x=>x!==n&&!draft.ex.some(e=>e.n===x)).sort((a,b)=>a.localeCompare(b,'es'));
- const same=k.filter(x=>info(x)[1]===m);return {same,other:k.filter(x=>info(x)[1]!==m)};
+ const used=new Set([n,...draft.ex.map(e=>e.n)]),db=(ALT[uniBase(n)]||[]).filter(x=>!used.has(x));
+ const vr=isCardio(n)?[]:[isUni(n)?uniBase(n):n+UNI].filter(x=>!used.has(x));
+ const rest=k.filter(x=>!db.includes(x)&&!vr.includes(x));
+ const same=rest.filter(x=>info(x)[1]===m);return {db,vr,same,other:rest.filter(x=>info(x)[1]!==m)};
 }
 /* se puede guardar el cambio en la rutina si el ejercicio está en el día de hoy y no hay una rutina propia guardada sin usar */
 const canKeep=(n,p)=>draft.day!=='Libre'&&plan(p).some(d=>d.name===draft.day&&d.ex.some(x=>x.n===n))&&(isCustom()||!(S.routine&&S.routine.days&&S.routine.days.length));
 function swapPanel(e,p){
  const o=swapOpts(e.n),opt=l=>l.map(n=>`<option>${esc(n)}</option>`).join('');
- return `<div class="xedit"><label>Cambiar ${esc(e.n)} por<select id="swapSel">${o.same.length?`<optgroup label="${esc(info(e.n)[1])}">${opt(o.same)}</optgroup>`:''}${o.other.length?`<optgroup label="Otros">${opt(o.other)}</optgroup>`:''}</select></label>
+ return `<div class="xedit"><label>Cambiar ${esc(e.n)} por<select id="swapSel">${o.db.length?`<optgroup label="Con mancuernas">${opt(o.db)}</optgroup>`:''}${o.vr.length?`<optgroup label="${isUni(e.n)?'Con los dos lados':'Unilateral (reps por lado)'}">${opt(o.vr)}</optgroup>`:''}${o.same.length?`<optgroup label="${esc(info(e.n)[1])}">${opt(o.same)}</optgroup>`:''}${o.other.length?`<optgroup label="Otros">${opt(o.other)}</optgroup>`:''}</select></label>
   ${canKeep(e.n,p)?`<label>Cuánto tiempo<select id="swapKeep"><option value="0">Solo hoy</option><option value="1">Desde hoy, también en la rutina${isCustom()?'':' (tu plan pasa a ser «Mi rutina»)'}</option></select></label>`:''}
   <p class="mut">Mantiene las series y el rango de reps de este hueco${e.sc?': '+e.sc.sets+'×'+e.sc.lo+'–'+e.sc.hi:''}.</p>
   <div class="row"><button class="btn sm" data-a="swapok">Cambiar</button><button class="btn ghost sm" data-a="swapclose">Cancelar</button></div></div>`;
@@ -699,12 +722,12 @@ function vHoy(p){
    <div class="tag"><span>${cd?'Cardio':esc(info(e.n)[1])+', '+(info(e.n)[0]==='c'?'básico':'aislamiento')}</span>${ls?`<span>Última vez el ${esc(fmtD(ls.date))}</span>`:''}</div>
    ${(S.notes||{})[e.n]&&noteI!==i?`<p class="xnote"><b>Tu nota</b> ${esc(S.notes[e.n])}</p>`:''}
    ${noteI===i?notePanel(e):''}${swapI===i?swapPanel(e,p):''}
-   <details class="sug k-${sg.k}"><summary>${sg.k==='cardio'?esc(hist(e.n).length?'Objetivo: '+fmtN(sg.r)+' min':'Primera vez: '+sc.lo+'–'+sc.hi+' min'):sg.k==='new'?(info(e.n)[1]==='Core'?'Primera vez: peso opcional':'Primera vez: elige peso'):sg.w==null?'+1 rep por serie':esc(SGL[sg.k]+fmtN(sg.w)+' kg')}</summary><p>${esc(sg.txt)}</p></details>
+   <details class="sug k-${sg.k}"><summary>${sg.k==='cardio'?esc(hist(e.n).length?'Objetivo: '+fmtN(sg.r)+' min':'Primera vez: '+sc.lo+'–'+sc.hi+' min'):sg.k==='new'&&sg.w!=null?esc('Prueba con '+fmtN(sg.w)+' kg'):sg.k==='new'?(info(e.n)[1]==='Core'?'Primera vez: peso opcional':'Primera vez: elige peso'):sg.w==null?'+1 rep por serie':esc(SGL[sg.k]+fmtN(sg.w)+' kg')}</summary><p>${esc(sg.txt)}</p></details>
    <div class="xtra">${exExtra(e,i,p,sg)}</div>
-   <div class="sets pv"><span></span><span class="mut">Anterior</span><span class="mut" style="text-align:center">${cd?'km':'kg'}</span><span class="mut" style="text-align:center">${cd?'min':'reps'}</span><span></span>
+   <div class="sets pv"><span></span><span class="mut">Anterior</span><span class="mut" style="text-align:center">${cd?'km':isDb(e.n)?'kg c/u':'kg'}</span><span class="mut" style="text-align:center">${cd?'min':isUni(e.n)?'reps/lado':'reps'}</span><span></span>
    ${e.sets.map((s,j)=>{const q=ls&&ls.sets[j];return `<span class="n">${j+1}</span><span class="prev">${q?(cd?esc(fmtN(q.r))+' min'+(q.w>0?', '+esc(fmtN(q.w))+' km':''):esc(fmtN(q.w))+'×'+esc(q.r)):'—'}</span><input inputmode="decimal" data-f="w" data-j="${j}" value="${esc(s.w)}" placeholder="${cd?'opcional':esc(sg.w??'kg')}" aria-label="${cd?'Kilómetros':'Peso'} serie ${j+1}"><input inputmode="${cd?'decimal':'numeric'}" data-f="r" data-j="${j}" value="${esc(s.r)}" placeholder="${esc(sg.r)}" aria-label="${cd?'Minutos':'Reps'} serie ${j+1}"><button class="x" data-a="rmset" data-j="${j}" aria-label="Quitar serie">×</button>`}).join('')}
    </div>
-   <div class="row" style="margin-top:8px"><button class="btn ghost sm" data-a="addset">+ ${cd?'Bloque':'Serie'}</button>${cd?'':`<button class="btn ghost sm" data-a="rest">Descanso ${esc(fmtN(restFor(e.n,p)/60))} min</button>`}<button class="btn ghost sm" data-a="swap" aria-expanded="${swapI===i}">Cambiar</button><button class="btn ghost sm" data-a="note" aria-expanded="${noteI===i}">${(S.notes||{})[e.n]?'Editar nota':'Nota'}</button><button class="btn ghost sm" data-a="rmex">Quitar</button></div>
+   <div class="row" style="margin-top:8px"><button class="btn ghost sm" data-a="addset">+ ${cd?'Bloque':'Serie'}</button>${cd?'':`<button class="btn ghost sm" data-a="rest">Descanso ${esc(fmtN(restFor(e.n,p)/60))} min</button>`}<button class="btn ghost sm" data-a="swap" aria-expanded="${swapI===i}">Cambiar</button>${cd?'':`<button class="btn ghost sm" data-a="uni" aria-pressed="${isUni(e.n)}">${isUni(e.n)?'Con los dos lados':'Unilateral'}</button>`}<button class="btn ghost sm" data-a="note" aria-expanded="${noteI===i}">${(S.notes||{})[e.n]?'Editar nota':'Nota'}</button><button class="btn ghost sm" data-a="rmex">Quitar</button></div>
   </div>`;
  }).join('');
  const known=[...new Set([...Object.keys(LIB),...Object.keys((S.routine&&S.routine.lib)||{}),...allEx()])].filter(n=>!draft.ex.some(e=>e.n===n)).sort((a,b)=>a.localeCompare(b,'es'));
@@ -843,7 +866,7 @@ function vEditor(){
     <label>Nombre del ejercicio<input id="nxName" maxlength="40"></label>
     <label>Tipo<select id="nxType"><option value="c">Básico (multiarticular)</option><option value="i">Aislamiento</option><option value="k">Cardio (minutos)</option></select></label>
     <label>Músculo<select id="nxMus">${MUSCLES.map(m=>`<option>${m}</option>`).join('')}</select></label>
-    <label>Material<select id="nxBar"><option value="">Mancuernas, máquina u otro</option><option value="b">Barra con discos</option></select></label>
+    <label>Material<select id="nxBar"><option value="">Máquina, polea u otro</option><option value="m">Mancuernas (peso de cada una)</option><option value="b">Barra con discos</option></select></label>
    </div><div class="row" style="margin-top:8px"><button class="btn sm" data-r="nxadd">Añadir</button><button class="btn ghost sm" data-r="nxcancel">Cancelar</button></div>`
   :`<select data-rsel style="margin-top:10px" aria-label="Añadir ejercicio"><option value="">+ Añadir ejercicio…</option><option value="__new">Otro: escribir uno nuevo…</option>${known.filter(n=>!d.ex.some(e=>e.n===n)).map(n=>`<option>${esc(n)}</option>`).join('')}</select>`}
  </div>`).join('')}
@@ -1052,7 +1075,7 @@ app.addEventListener('click',async e=>{
   if(r==='nxadd'){
    const n=$('#nxName').value.trim().replace(/\s+/g,' ').slice(0,40);if(!n)return;
    const t=$('#nxType').value,m=$('#nxMus').value;
-   if(!LIB[n])rEdit.lib[n]=t==='k'?['k','Cardio']:$('#nxBar').value==='b'?[t,m,'b']:[t,m];
+   if(!LIB[n])rEdit.lib[n]=t==='k'?['k','Cardio']:$('#nxBar').value?[t,m,$('#nxBar').value]:[t,m];
    const g=GOALS[p.goal]||GOALS.hip,sc=isCardio(n)?{sets:1,lo:20,hi:30}:{sets:g.s,lo:(t==='c'?g.c:g.i)[0],hi:(t==='c'?g.c:g.i)[1]};
    if(!rEdit.days[di].ex.some(x=>x.n===n))rEdit.days[di].ex.push({n,...sc});
    newExDay=-1;render();return;
@@ -1082,6 +1105,13 @@ app.addEventListener('click',async e=>{
  if(a==='rmex'){draft.ex.splice(i,1);swapI=-1;noteI=-1;saveDraft();render()}
  if(a==='swap'){swapI=swapI===i?-1:i;noteI=-1;render();const el=$('#swapSel');if(el)el.focus()}
  if(a==='swapclose'){swapI=-1;render()}
+ if(a==='uni'){
+  const old=draft.ex[i],n=isUni(old.n)?uniBase(old.n):old.n+UNI;
+  if(draft.ex.some((e,j)=>j!==i&&e.n===n))return;
+  const sg=suggest(n,old.sc||schemeFor(old.n,p));
+  draft.ex[i]={...old,n,sets:old.sets.map(x=>({w:x.w===''||x.w===sg.w||x.w===suggest(old.n,old.sc||schemeFor(old.n,p)).w?(sg.w??''):x.w,r:x.r}))};
+  swapI=-1;noteI=-1;saveDraft();render();return;
+ }
  if(a==='swapok'){
   const old=draft.ex[i],n=$('#swapSel').value;if(!n||n===old.n)return;
   const keep=canKeep(old.n,p)&&$('#swapKeep')&&$('#swapKeep').value==='1',sc=old.sc||schemeFor(old.n,p),sg=suggest(n,sc);

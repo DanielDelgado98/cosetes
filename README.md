@@ -22,6 +22,7 @@ Sin dependencias ni paso de compilación: HTML, CSS y JavaScript. La copia en la
 | `tests/smoke.mjs` | Prueba de extremo a extremo con Playwright |
 | `tests/features.mjs` | Notas, cambio de ejercicio, importar texto y sincronización con un Supabase simulado |
 | `tests/cardio.mjs` | Cardio en minutos y km, y abdominales sin peso |
+| `tests/equip.mjs` | Equivalentes con mancuernas y modo unilateral |
 
 ## Datos
 
@@ -51,6 +52,7 @@ Prueba automática (necesita Playwright con Chromium):
 node tests/smoke.mjs
 node tests/features.mjs
 node tests/cardio.mjs
+node tests/equip.mjs
 ```
 
 ## Publicar

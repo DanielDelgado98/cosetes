@@ -53,9 +53,9 @@ await ex0.locator('[data-a=note]').click();await A.fill('#noteIn','Banco en el a
 await A.reload();await A.click('nav button[data-t=hoy]').catch(()=>{});
 ok((await A.locator('.ex[data-i="0"] .xnote').textContent()).includes('Banco en el agujero 3'),'la nota no se muestra tras recargar');
 ok((await A.locator('.ex[data-i="0"] [data-a=note]').textContent())==='Editar nota','el botón no pasa a Editar nota');
-// cambiar ejercicio: solo el mismo músculo arriba; desde hoy también en la rutina
+// cambiar ejercicio: mancuernas, unilateral y mismo músculo arriba; desde hoy también en la rutina
 await A.locator('.ex[data-i="0"] [data-a=swap]').click();
-const first=await A.locator('#swapSel optgroup').first().getAttribute('label');ok(first==='Pecho','el primer grupo no es el del mismo músculo: '+first);
+const grp=await A.locator('#swapSel optgroup').evaluateAll(g=>g.map(x=>x.label));ok(grp.slice(0,3).join('|')==='Con mancuernas|Unilateral (reps por lado)|Pecho','orden de grupos inesperado: '+grp.join(' | '));
 await A.selectOption('#swapSel','Aperturas en polea');await A.selectOption('#swapKeep','1');await A.click('[data-a=swapok]');
 ok((await A.locator('.ex[data-i="0"] h3').textContent()).includes('Aperturas en polea'),'no se cambió el ejercicio');
 ok((await A.locator('.ex[data-i="0"] .pill').textContent())==='3×6–10','no mantiene el esquema del hueco');
