@@ -1,6 +1,6 @@
 # Gym Tracker
 
-App web instalable (PWA) para registrar entrenamientos de gimnasio: series, pesos y repeticiones, récords personales, peso corporal, medidas y composición corporal. Genera un plan semanal según tu objetivo o te deja crear tu propia rutina, con temporizador de descanso, resumen semanal de series por músculo y sugerencias de cuándo subir peso (doble progresión). Admite hasta 4 perfiles independientes.
+App web instalable (PWA) para registrar entrenamientos de gimnasio: series, pesos y repeticiones, récords personales, peso corporal, medidas y composición corporal. Genera un plan semanal según tu objetivo o te deja crear tu propia rutina, con temporizador de descanso, resumen semanal de series por músculo y sugerencias de cuándo subir peso (doble progresión). El objetivo de series se adapta a la prioridad muscular de cada perfil, y la pierna se cuenta por separado (glúteo, cuádriceps, femoral y gemelo). Admite hasta 4 perfiles independientes.
 
 En la pantalla de entrenar muestra lo que hiciste la última vez en cada serie, los discos que hay que poner por lado (según la barra y los discos que configures en Perfil) y series de calentamiento automáticas para los ejercicios básicos. Cada ejercicio puede llevar una nota que se guarda y se vuelve a mostrar la próxima vez, y se puede cambiar por otro (solo hoy o también en la rutina). Las rutinas se comparten con un enlace que lleva la rutina dentro, sin servidor.
 
@@ -20,6 +20,7 @@ Sin dependencias ni paso de compilación: HTML, CSS y JavaScript. La copia en la
 | `manifest.webmanifest`, `icons/` | Instalación en la pantalla de inicio |
 | `fonts/` | Fuente Archivo (SIL Open Font License) alojada localmente |
 | `tests/smoke.mjs` | Prueba de extremo a extremo con Playwright |
+| `tests/volume.mjs` | Series por músculo y avisos según la prioridad del perfil |
 | `tests/features.mjs` | Notas, cambio de ejercicio, importar texto y sincronización con un Supabase simulado |
 
 ## Datos
@@ -49,6 +50,7 @@ Prueba automática (necesita Playwright con Chromium):
 ```bash
 node tests/smoke.mjs
 node tests/features.mjs
+node tests/volume.mjs
 ```
 
 ## Publicar

@@ -22,6 +22,7 @@ jobs:
       - run: npm i --no-save playwright@1 && npx playwright install --with-deps chromium
       - run: node tests/smoke.mjs
       - run: node tests/features.mjs
+      - run: node tests/volume.mjs
   deploy:
     needs: test
     if: github.event_name != 'pull_request'

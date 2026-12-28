@@ -20,7 +20,8 @@ const LIB={
  'Curl con barra':['i','Bíceps','b'],'Curl martillo':['i','Bíceps'],'Curl inclinado':['i','Bíceps'],
  'Press francés':['i','Tríceps'],'Extensión tríceps polea':['i','Tríceps']
 };
-const MUSCLES=['Pecho','Espalda','Hombro','Bíceps','Tríceps','Pierna','Gemelo','Core','Otro'];
+const MUSCLES=['Pecho','Espalda','Hombro','Bíceps','Tríceps','Pierna','Glúteo','Cuádriceps','Femoral','Gemelo','Core','Otro'];
+const LEGS=['Glúteo','Cuádriceps','Femoral'];
 const GOALS={
  hip:{n:'Hipertrofia',c:[6,10],i:[10,15],s:3,kcal:300,prot:2,wk:[0.25,0.5]},
  fue:{n:'Fuerza',c:[3,6],i:[8,12],s:4,kcal:200,prot:2,wk:[0,0.25]},
@@ -28,6 +29,8 @@ const GOALS={
  rec:{n:'Recomposición',c:[6,10],i:[10,15],s:3,kcal:0,prot:2.2,wk:[-0.15,0.15]}
 };
 const FOCUS={eq:['Equilibrado',[]],bra:['Brazos',['Curl martillo','Extensión tríceps polea']],pec:['Pecho',['Aperturas en polea']],esp:['Espalda',['Remo en polea']],hom:['Hombros',['Elevaciones laterales']],pie:['Pierna y glúteo',['Hip thrust']]};
+/* músculos con prioridad según FOCUS, para los objetivos de series semanales */
+const PRIO={eq:[],bra:['Bíceps','Tríceps'],pec:['Pecho'],esp:['Espalda'],hom:['Hombro'],pie:LEGS};
 const EXP={ini:'Menos de 1 año',int:'1 a 3 años',av:'Más de 3 años'};
 const COMP={peso:['Peso','kg',0],grasa:['Grasa','kg',-1],musculo:['Músculo','kg',1],agua:['Agua','kg',0],sinGrasa:['Masa sin grasa','kg',1],hueso:['Hueso','kg',0],visceral:['Grasa visceral','',-1],edadMet:['Edad metabólica','años',-1],tmb:['TMB','kcal',0],score:['Puntuación Boditrax','',1]};
 const MEAS={brazo:'Brazo',pecho:'Pecho',hombros:'Hombros',cintura:'Cintura',muslo:'Muslo',gemelo:'Gemelo'};
@@ -268,6 +271,16 @@ function backupNag(){
 
 /* ---------- lógica ---------- */
 const info=n=>LIB[n]||(S.routine&&S.routine.lib&&S.routine.lib[n])||(rEdit&&rEdit.lib&&rEdit.lib[n])||['i','Otro'];
+/* músculo principal para contar series: lo guardado como «Pierna» se reparte según el nombre del ejercicio */
+const LEG_RX=[['Gemelo',/gemelo|soleo|calf|talon/],['Pierna',/aductor|adduct/],['Femoral',/femoral|isquio|leg curl|curl de pierna|peso muerto|rumano|deadlift|\brdl\b|buenos dias|nordic/],
+ ['Glúteo',/glute|hip thrust|puente|cadera|abduc|patada|kickback|bulgar|zancada|lunge|step/],['Cuádriceps',/sentadilla|squat|prensa|leg press|cuadriceps|extension|hack|sissy/]];
+function musOf(n){
+ const m=info(n)[1];if(m!=='Pierna')return m;
+ const k=n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''),h=LEG_RX.find(([,rx])=>rx.test(k));
+ return h?h[0]:m;
+}
+/* grupo amplio (toda la pierna junta) para planes, saltos de peso y cambios de ejercicio */
+const grpOf=n=>LEGS.includes(info(n)[1])?'Pierna':info(n)[1];
 const sorted=()=>[...S.sessions].sort((a,b)=>(a.date+a.ts).localeCompare(b.date+b.ts));
 const wSorted=()=>[...S.weights].sort((a,b)=>(a.date+a.id).localeCompare(b.date+b.id));
 const mSorted=()=>[...S.meas].sort((a,b)=>a.date.localeCompare(b.date));
@@ -402,7 +415,7 @@ function importShared(){
 function autoScheme(name,p){
  const g=GOALS[p.goal]||GOALS.hip,t=info(name)[0],r=t==='c'?g.c:g.i;
  let sets=g.s;
- if(p.exp==='av'&&FOCUS[p.focus||'eq'][1].some(f=>LIB[f][1]===info(name)[1]))sets++;
+ if(p.exp==='av'&&FOCUS[p.focus||'eq'][1].some(f=>LIB[f][1]===grpOf(name)))sets++;
  if(p.exp==='ini')sets=Math.min(sets,3);
  return {sets,lo:r[0],hi:r[1]};
 }
@@ -415,7 +428,7 @@ function autoPlan(p){
 }
 const plan=p=>isCustom()?S.routine.days:autoPlan(p);
 function schemeFor(n,p){for(const d of plan(p)){const e=d.ex.find(x=>x.n===n);if(e)return e}return autoScheme(n,p)}
-const inc=name=>{const [t,m]=info(name);return t==='c'?(m==='Pierna'?5:2.5):2};
+const inc=name=>info(name)[0]==='c'?(grpOf(name)==='Pierna'?5:2.5):2;
 const hist=name=>sorted().flatMap(s=>{const e=(s.ex||[]).find(x=>x.n===name);return e&&e.sets.length?[{date:s.date,sets:e.sets}]:[]});
 function suggest(name,sc){
  const h=hist(name);
@@ -481,12 +494,12 @@ function insights(p){
 
 /* ---------- resumen semanal ---------- */
 const ds=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-const MAIN_M=['Pecho','Espalda','Hombro','Bíceps','Tríceps','Pierna'];
+const MAIN_M=['Pecho','Espalda','Hombro','Bíceps','Tríceps',...LEGS];
 function weekRange(off){const d=parseD(today()),dow=(d.getDay()+6)%7,mon=new Date(d.getFullYear(),d.getMonth(),d.getDate()-dow+7*off),sun=new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+6);return {a:ds(mon),b:ds(sun)}}
 function weekStats(off){
  const w=weekRange(off),all=sorted(),ss=all.filter(s=>s.date>=w.a&&s.date<=w.b),before=all.filter(s=>s.date<w.a);
  const mus={};let sets=0,vol=0;
- for(const s of ss)for(const e of s.ex||[]){const m=info(e.n)[1];mus[m]=(mus[m]||0)+e.sets.length;sets+=e.sets.length;vol+=e.sets.reduce((a,x)=>a+x.w*x.r,0)}
+ for(const s of ss)for(const e of s.ex||[]){const m=musOf(e.n);mus[m]=(mus[m]||0)+e.sets.length;sets+=e.sets.length;vol+=e.sets.reduce((a,x)=>a+x.w*x.r,0)}
  const prs=[...new Map(ss.flatMap(prsFor).map(x=>[x.n,x])).values()];
  const up=[],down=[];
  for(const n of new Set(ss.flatMap(s=>(s.ex||[]).map(e=>e.n)))){
@@ -498,15 +511,28 @@ function weekStats(off){
  return {w,ss,sets,vol,mus,prs,up,down,avgW:wk.length?wk.reduce((a,b)=>a+b,0)/wk.length:null,days:new Set(ss.map(s=>(parseD(s.date).getDay()+6)%7))};
 }
 const volRange=p=>p.goal==='fue'?[6,15]:[10,20];
+/* series semanales [mínimo, máximo] de un músculo según la prioridad del perfil; null = grupo mezclado, sin objetivo.
+   Lo que no es prioridad solo necesita mantenerse (la mitad). El glúteo ya trabaja en sentadilla y peso muerto. */
+function musRange(p,m){
+ if(m==='Pierna'||m==='Otro')return null;
+ const [mn,mx]=volRange(p),pr=PRIO[p.focus]||[],half=Math.round(mn/2);
+ if(pr.includes(m))return [mn,mx];
+ if(!MAIN_M.includes(m)||m==='Glúteo')return [0,mx];
+ if(p.focus==='pie'&&PRIO.bra.includes(m))return [0,mx];
+ return [pr.length||LEGS.includes(m)?half:mn,mx];
+}
+const rangeTxt=r=>r?(r[0]?`${r[0]}–${r[1]}`:`hasta ${r[1]}`):'';
 function weekTips(p,c,pv){
- const t=[],D=dpw(p),g=GOALS[p.goal]||GOALS.hip,cur=wkOff===0,[mn,mx]=volRange(p);
+ const t=[],D=dpw(p),g=GOALS[p.goal]||GOALS.hip,cur=wkOff===0;let volOk=true;
  if(!c.ss.length)return [cur?'Aún no hay entrenos esta semana. ¡A por el primero!':'Semana sin entrenos registrados.'];
  if(cur&&c.ss.length<D)t.push(`Llevas ${c.ss.length} de ${D} entrenos; te quedan ${D-c.ss.length}.`);
  if(!cur&&c.ss.length<D)t.push(`Te faltaron ${D-c.ss.length} entreno${D-c.ss.length>1?'s':''}. Si te cuesta cumplir ${D} días, valora una rutina de ${Math.max(2,c.ss.length)}.`);
  if(!cur||c.ss.length>=D){
-  const low=MAIN_M.filter(m=>(c.mus[m]||0)<mn),high=Object.keys(c.mus).filter(m=>c.mus[m]>mx);
-  if(low.length)t.push(`Poco volumen en ${low.map(m=>m.toLowerCase()+' ('+(c.mus[m]||0)+')').join(', ')}: añade series hasta acercarte a ${mn} por semana.`);
-  if(high.length)t.push(`Mucho volumen en ${high.map(m=>m.toLowerCase()+' ('+c.mus[m]+')').join(', ')}: más de ${mx} series semanales cuesta recuperarlas.`);
+  const n=m=>c.mus[m]||0,rg=m=>musRange(p,m),low=MAIN_M.filter(m=>n(m)<rg(m)[0]),high=Object.keys(c.mus).filter(m=>rg(m)&&n(m)>rg(m)[1]);
+  const legs=[...LEGS,'Pierna'].reduce((x,m)=>x+n(m),0);volOk=!low.length&&!high.length;
+  if(low.length)t.push(`Poco volumen en ${low.map(m=>`${m.toLowerCase()} (${n(m)} de ${rg(m)[0]})`).join(', ')}: añade series hasta acercarte al mínimo semanal.`);
+  if(high.length)t.push(`Mucho volumen en ${high.map(m=>`${m.toLowerCase()} (${n(m)})`).join(', ')}: a partir de ${volRange(p)[1]} series semanales por músculo, cada serie extra aporta poco y cuesta recuperarla.`);
+  if(p.focus!=='pie'&&c.sets&&legs/c.sets>=0.6)t.push('La mayoría de tus series son de pierna. Si es lo que buscas, elige «Pierna y glúteo» en Perfil → Prioridad muscular y ajusto los objetivos.');
  }
  if(c.down.length>=2)t.push(`Bajaste en ${c.down.length} ejercicios (${c.down.slice(0,3).join(', ')}). Revisa sueño y comida; si se repite, haz una semana de descarga.`);
  if(c.avgW&&pv.avgW){
@@ -515,20 +541,19 @@ function weekTips(p,c,pv){
   else if(r>hi+0.1)t.push(`Peso medio ${s} respecto a la semana anterior, por encima de tu objetivo (${lo} a ${hi} %). Baja unas 150–200 kcal al día.`);
   else t.push(`Peso medio ${s} respecto a la semana anterior: dentro de tu objetivo.`);
  }else if(!c.avgW)t.push('Pésate al menos 2 veces esta semana para poder valorar la tendencia.');
- if(c.up.length>=Math.max(2,c.down.length*2))t.push(`Mejoraste en ${c.up.length} ejercicios: la progresión funciona, sigue igual.`);
+ if(c.up.length>=Math.max(2,c.down.length*2))t.push(`Mejoraste en ${c.up.length} ejercicios: la progresión funciona${volOk?', sigue igual':''}.`);
  return t;
 }
 function weekText(p,c,pv){
- const [mn,mx]=volRange(p);
  return [`Resumen semanal ${fmtD(c.w.a)} – ${fmtD(c.w.b)}`,`Entrenos: ${c.ss.length}/${dpw(p)} (${c.ss.map(s=>s.day).join(', ')||'—'})`,`Series: ${c.sets} (anterior ${pv.sets}). Volumen: ${Math.round(c.vol)} kg (anterior ${Math.round(pv.vol)})`,
-  `Series por músculo (objetivo ${mn}–${mx}): `+[...new Set([...MAIN_M,...Object.keys(c.mus)])].map(m=>`${m} ${c.mus[m]||0}`).join(', '),
+  `Series por músculo: `+[...new Set([...MAIN_M,...Object.keys(c.mus)])].map(m=>{const r=rangeTxt(musRange(p,m));return `${m} ${c.mus[m]||0}${r?` (objetivo ${r})`:''}`}).join(', '),
   `Mejoras: ${c.up.join(', ')||'—'}`,`Bajadas: ${c.down.join(', ')||'—'}`,`Récords: ${c.prs.map(x=>x.n+' '+x.txt).join('; ')||'—'}`,
   `Peso medio: ${c.avgW?fmtN(c.avgW)+' kg':'—'} (anterior ${pv.avgW?fmtN(pv.avgW)+' kg':'—'})`,'',...weekTips(p,c,pv).map(x=>'- '+x)].join('\n');
 }
 function vSem(p){
- const c=weekStats(wkOff),pv=weekStats(wkOff-1),D=dpw(p),cur=wkOff===0,[mn,mx]=volRange(p);
+ const c=weekStats(wkOff),pv=weekStats(wkOff-1),D=dpw(p),cur=wkOff===0;
  const pct=(a,b)=>b?`${a>=b?'+':''}${Math.round((a-b)/b*100)} % vs anterior`:'sin datos previos';
- const ml=[...MAIN_M,...Object.keys(c.mus).filter(m=>!MAIN_M.includes(m))],scale=Math.max(mx+4,...Object.values(c.mus));
+ const ml=[...MAIN_M,...Object.keys(c.mus).filter(m=>!MAIN_M.includes(m))],scale=Math.max(volRange(p)[1]+4,...Object.values(c.mus));
  const dow=(parseD(today()).getDay()+6)%7;
  const list=(arr,empty)=>arr.length?arr.map(esc).join(', '):`<span class="mut">${empty}</span>`;
  return `<section class="card">
@@ -545,8 +570,8 @@ function vSem(p){
  </section>
  <section class="card"><h2>${cur?'Cómo vas':'Para la semana que viene'}</h2>${weekTips(p,c,pv).map(t=>`<div class="tip">${esc(t)}</div>`).join('')}</section>
  <section class="card"><h2>Series por músculo</h2>
-  <p class="mut">Series efectivas por grupo muscular. La franja punteada marca el objetivo de ${mn} a ${mx} por semana.</p>
-  ${ml.map(m=>{const n=c.mus[m]||0,col=n<mn?'var(--yel)':n>mx?'var(--red)':'var(--grn)';return `<div class="mbar"><span>${esc(m)}</span><div><i style="width:${n/scale*100}%;background:${col}"></i><em style="left:${mn/scale*100}%;width:${(mx-mn)/scale*100}%"></em></div><b>${n}</b></div>`}).join('')}
+  <p class="mut">Cada serie cuenta para el músculo principal del ejercicio. La franja marca el objetivo semanal de cada uno, según tu prioridad muscular (${esc((FOCUS[p.focus]||FOCUS.eq)[0].toLowerCase())}).</p>
+  ${ml.map(m=>{const n=c.mus[m]||0,r=musRange(p,m),col=!r?'var(--mut)':n<r[0]?'var(--yel)':n>r[1]?'var(--red)':'var(--grn)';return `<div class="mbar"><span>${esc(m)}</span><div><i style="width:${n/scale*100}%;background:${col}"></i>${r?`<em style="left:${r[0]/scale*100}%;width:${(r[1]-r[0])/scale*100}%"></em>`:''}</div><b>${n}</b></div>`}).join('')}
  </section>
  <section class="card"><h2>Progreso de la semana</h2>
   <p><b style="color:var(--grn)">Mejoraste (${c.up.length}):</b> ${list(c.up,'ninguno todavía')}</p>
@@ -635,14 +660,14 @@ function newDraft(d){
 /* ejercicios por los que cambiar uno: primero los del mismo músculo */
 function knownEx(){return [...new Set([...Object.keys(LIB),...Object.keys((S.routine&&S.routine.lib)||{}),...allEx()])]}
 function swapOpts(n){
- const m=info(n)[1],k=knownEx().filter(x=>x!==n&&!draft.ex.some(e=>e.n===x)).sort((a,b)=>a.localeCompare(b,'es'));
- const same=k.filter(x=>info(x)[1]===m);return {same,other:k.filter(x=>info(x)[1]!==m)};
+ const m=grpOf(n),k=knownEx().filter(x=>x!==n&&!draft.ex.some(e=>e.n===x)).sort((a,b)=>a.localeCompare(b,'es'));
+ const same=k.filter(x=>grpOf(x)===m);return {same,other:k.filter(x=>grpOf(x)!==m)};
 }
 /* se puede guardar el cambio en la rutina si el ejercicio está en el día de hoy y no hay una rutina propia guardada sin usar */
 const canKeep=(n,p)=>draft.day!=='Libre'&&plan(p).some(d=>d.name===draft.day&&d.ex.some(x=>x.n===n))&&(isCustom()||!(S.routine&&S.routine.days&&S.routine.days.length));
 function swapPanel(e,p){
  const o=swapOpts(e.n),opt=l=>l.map(n=>`<option>${esc(n)}</option>`).join('');
- return `<div class="xedit"><label>Cambiar ${esc(e.n)} por<select id="swapSel">${o.same.length?`<optgroup label="${esc(info(e.n)[1])}">${opt(o.same)}</optgroup>`:''}${o.other.length?`<optgroup label="Otros">${opt(o.other)}</optgroup>`:''}</select></label>
+ return `<div class="xedit"><label>Cambiar ${esc(e.n)} por<select id="swapSel">${o.same.length?`<optgroup label="${esc(grpOf(e.n))}">${opt(o.same)}</optgroup>`:''}${o.other.length?`<optgroup label="Otros">${opt(o.other)}</optgroup>`:''}</select></label>
   ${canKeep(e.n,p)?`<label>Cuánto tiempo<select id="swapKeep"><option value="0">Solo hoy</option><option value="1">Desde hoy, también en la rutina${isCustom()?'':' (tu plan pasa a ser «Mi rutina»)'}</option></select></label>`:''}
   <p class="mut">Mantiene las series y el rango de reps de este hueco${e.sc?': '+e.sc.sets+'×'+e.sc.lo+'–'+e.sc.hi:''}.</p>
   <div class="row"><button class="btn sm" data-a="swapok">Cambiar</button><button class="btn ghost sm" data-a="swapclose">Cancelar</button></div></div>`;
