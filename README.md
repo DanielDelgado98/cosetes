@@ -23,6 +23,7 @@ Sin dependencias ni paso de compilación: HTML, CSS y JavaScript. La copia en la
 | `tests/features.mjs` | Notas, cambio de ejercicio, importar texto y sincronización con un Supabase simulado |
 | `tests/cardio.mjs` | Cardio en minutos y km, y abdominales sin peso |
 | `tests/equip.mjs` | Equivalentes con mancuernas y modo unilateral |
+| `tests/draft.mjs` | El entreno a medias no se pierde ni cambia de fecha |
 
 ## Datos
 
@@ -53,6 +54,7 @@ node tests/smoke.mjs
 node tests/features.mjs
 node tests/cardio.mjs
 node tests/equip.mjs
+node tests/draft.mjs
 ```
 
 ## Publicar
