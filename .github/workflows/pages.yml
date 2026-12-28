@@ -23,6 +23,7 @@ jobs:
       - run: node tests/smoke.mjs
       - run: node tests/features.mjs
       - run: node tests/cardio.mjs
+      - run: node tests/equip.mjs
   deploy:
     needs: test
     if: github.event_name != 'pull_request'
