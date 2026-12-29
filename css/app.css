@@ -190,3 +190,4 @@ textarea{resize:vertical;min-height:64px;line-height:1.4}
 .xedit .mut{margin:6px 0 8px}
 .snote{display:inline-block;margin-top:4px;font-size:14px;border-left:3px solid var(--yel);padding-left:8px}
 .xedit label+label{margin-top:10px}
+.donebtn{width:100%;margin-top:10px}

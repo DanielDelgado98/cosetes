@@ -21,7 +21,7 @@ Sin dependencias ni paso de compilación: HTML, CSS y JavaScript. La copia en la
 | `fonts/` | Fuente Archivo (SIL Open Font License) alojada localmente |
 | `tests/smoke.mjs` | Prueba de extremo a extremo con Playwright |
 | `tests/features.mjs` | Notas, cambio de ejercicio, importar texto y sincronización con un Supabase simulado |
-| `tests/cardio.mjs` | Cardio en minutos y km, y abdominales sin peso |
+| `tests/cardio.mjs` | Cardio en minutos y km, escaladora por bloques con nivel, circuito de abdomen que solo se marca y abdominales sin peso |
 | `tests/equip.mjs` | Equivalentes con mancuernas y modo unilateral |
 | `tests/draft.mjs` | El entreno a medias no se pierde ni cambia de fecha |
 
