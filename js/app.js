@@ -72,7 +72,7 @@ const SPLITS={
 
 const EMPTY=()=>({profile:null,routine:null,sessions:[],weights:[],meas:[],comp:[],notes:{}});
 let S=EMPTY(),ready=false,storageOk=true,shared=null,shareMsg='';
-let progSub='fuerza',wkOff=0,tab='hoy',draft=null,exSel=null,measSel='brazo',confirmDel=null,flash='',prBanner=null,rEdit=null,newExDay=-1,rErr='',sEdit=null,sErr='',pConfirm=false,ioMsg='',swapI=-1,noteI=-1,noteTxt={},dayAsk=null;
+let progSub='fuerza',wkOff=0,tab='hoy',draft=null,exSel=null,measSel='brazo',confirmDel=null,flash='',prBanner=null,rEdit=null,newExDay=-1,rErr='',sEdit=null,sErr='',pConfirm=false,ioMsg='',swapI=-1,noteI=-1,noteTxt={},dayAsk=null,undo=[];
 /* perfiles: 'main' es el principal; cada perfil guarda sus datos en su propia clave */
 let PROFILES=[{id:'main',name:''}],PID='main';
 try{PID=localStorage.getItem('gym-active')||'main'}catch(e){}
@@ -88,7 +88,7 @@ function save(){
 function readData(id){try{const d=JSON.parse(localStorage.getItem(LKEY(id))||'null');return d?Object.assign(EMPTY(),d):EMPTY()}catch(e){return EMPTY()}}
 function saveDraft(){try{localStorage.setItem(DKEY(),JSON.stringify(draft))}catch(e){}}
 function savePerfiles(){try{localStorage.setItem('gymapp-profiles',JSON.stringify(PROFILES.map(x=>({id:x.id,name:x.name||''}))));clDirty()}catch(e){}}
-function resetView(){stopRest();draft=null;exSel=null;sEdit=null;rEdit=null;rErr='';sErr='';newExDay=-1;confirmDel=null;prBanner=null;wkOff=0;tab='hoy';flash='';pConfirm=false;ioMsg='';swapI=-1;noteI=-1;noteTxt={};dayAsk=null}
+function resetView(){stopRest();draft=null;exSel=null;sEdit=null;rEdit=null;rErr='';sErr='';newExDay=-1;confirmDel=null;prBanner=null;wkOff=0;tab='hoy';flash='';pConfirm=false;ioMsg='';swapI=-1;noteI=-1;noteTxt={};dayAsk=null;undo=[]}
 function fixPid(){if(!PROFILES.some(x=>x.id==='main'))PROFILES.unshift({id:'main',name:''});if(!PROFILES.some(x=>x.id===PID))PID='main'}
 function loadProfiles(){try{const l=JSON.parse(localStorage.getItem('gymapp-profiles')||'null');if(Array.isArray(l)&&l.length)PROFILES=l.map(x=>({id:String(x.id),name:String(x.name||'')}))}catch(e){}fixPid()}
 function loadProfile(){
@@ -688,7 +688,7 @@ function trackSug(){
 function nextDay(days){const l=sorted().filter(s=>s.day!=='Libre').at(-1);return days[((l?days.findIndex(d=>d.name===l.day):-1)+1)%days.length]}
 function newDraft(d){
  const ex=(d?d.ex:[]).map(e=>{const sc={sets:e.sets,lo:e.lo,hi:e.hi},sg=suggest(e.n,sc);return {n:e.n,sc,sets:Array.from({length:sc.sets},()=>({w:sg.w??'',r:''}))}});
- draft={day:d?d.name:'Libre',date:today(),ex};swapI=-1;noteI=-1;dayAsk=null;saveDraft();
+ draft={day:d?d.name:'Libre',date:today(),ex};swapI=-1;noteI=-1;dayAsk=null;undo=[];saveDraft();
 }
 /* ejercicios por los que cambiar uno: primero los del mismo músculo */
 function knownEx(){return [...new Set([...Object.keys(LIB),...Object.keys((S.routine&&S.routine.lib)||{}),...allEx()])]}
@@ -721,6 +721,12 @@ function exExtra(e,i,p,sg){
   +(bar&&ws.length?`<p class="plt">${ws.slice(0,3).map(w=>`<span class="pll">${plateSVG(w,p)}<span>Discos para <span class="nw">${esc(fmtP(w))} kg:</span> <b>${esc(platesTxt(w,p))}</b></span></span>`).join('')}</p>`:'')
   +(bar&&wu.length>1?`<p class="plt mut">Calentamiento, por lado: ${wu.slice(1).map(x=>'<span class="nw">'+esc(fmtP(x.w))+' → '+esc(platesShort(x.w,p))+'</span>').join('; ')}</p>`:'');
 }
+/* aviso para recuperar la última serie borrada de este ejercicio */
+function undoBar(e){
+ const u=undo.findLast(x=>x.e===e);if(!u)return '';
+ const w=num(u.s.w),r=num(u.s.r),cd=isCardio(e.n);
+ return `<div class="undo" role="status"><span>${cd?'Bloque borrado':'Serie borrada'}${r>0?': '+(cd?esc(fmtN(r))+' min':(w>0?esc(fmtP(w))+' kg × ':'')+esc(fmtN(r))+(w>0?'':' reps')):''}</span><button class="btn ghost sm" data-a="unset">Deshacer</button></div>`;
+}
 function refreshExtra(i){
  const el=document.querySelector(`.ex[data-i="${i}"] .xtra`),p=S.profile;if(!el||!draft.ex[i])return;
  const e=draft.ex[i],sc=e.sc||schemeFor(e.n,p);el.innerHTML=exExtra(e,i,p,suggest(e.n,sc));
@@ -743,7 +749,7 @@ function vHoy(p){
    <div class="xtra">${exExtra(e,i,p,sg)}</div>
    <div class="sets pv"><span></span><span class="mut">Anterior</span><span class="mut" style="text-align:center">${cd?'km':isDb(e.n)?'kg c/u':'kg'}</span><span class="mut" style="text-align:center">${cd?'min':isUni(e.n)?'reps/lado':'reps'}</span><span></span>
    ${e.sets.map((s,j)=>{const q=ls&&ls.sets[j];return `<span class="n">${j+1}</span><span class="prev">${q?(cd?esc(fmtN(q.r))+' min'+(q.w>0?', '+esc(fmtN(q.w))+' km':''):esc(fmtN(q.w))+'×'+esc(q.r)):'—'}</span><input inputmode="decimal" data-f="w" data-j="${j}" value="${esc(s.w)}" placeholder="${cd?'opcional':esc(sg.w??'kg')}" aria-label="${cd?'Kilómetros':'Peso'} serie ${j+1}"><input inputmode="${cd?'decimal':'numeric'}" data-f="r" data-j="${j}" value="${esc(s.r)}" placeholder="${esc(sg.r)}" aria-label="${cd?'Minutos':'Reps'} serie ${j+1}"><button class="x" data-a="rmset" data-j="${j}" aria-label="Quitar serie">×</button>`}).join('')}
-   </div>
+   </div>${undoBar(e)}
    <div class="row" style="margin-top:8px"><button class="btn ghost sm" data-a="addset">+ ${cd?'Bloque':'Serie'}</button>${cd?'':`<button class="btn ghost sm" data-a="rest">Descanso ${esc(fmtN(restFor(e.n,p)/60))} min</button>`}<button class="btn ghost sm" data-a="swap" aria-expanded="${swapI===i}">Cambiar</button>${cd?'':`<button class="btn ghost sm" data-a="uni" aria-pressed="${isUni(e.n)}">${isUni(e.n)?'Con los dos lados':'Unilateral'}</button>`}<button class="btn ghost sm" data-a="note" aria-expanded="${noteI===i}">${(S.notes||{})[e.n]?'Editar nota':'Nota'}</button><button class="btn ghost sm" data-a="rmex">Quitar</button></div>
   </div>`;
  }).join('');
@@ -966,7 +972,7 @@ function render(){
 
 /* ---------- eventos ---------- */
 $('#hProf').addEventListener('click',e=>{const b=e.target.closest('button');if(b)profileAct(b)});
-$('#nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.t;confirmDel=null;prBanner=null;ioMsg='';dayAsk=null;render();window.scrollTo(0,0)});
+$('#nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.t;confirmDel=null;prBanner=null;ioMsg='';dayAsk=null;undo=[];render();window.scrollTo(0,0)});
 const app=$('#app');
 app.addEventListener('submit',e=>{
  e.preventDefault();
@@ -1125,7 +1131,8 @@ app.addEventListener('click',async e=>{
  if(a==='dayok'){const k=dayAsk;dayAsk=null;if(k)goDay(k,p);render()}
  if(a==='dayno'){dayAsk=null;render()}
  if(a==='addset'){const s=draft.ex[i].sets,l=s.at(-1);s.push({w:l?l.w:'',r:''});saveDraft();render()}
- if(a==='rmset'){draft.ex[i].sets.splice(+b.dataset.j,1);saveDraft();render()}
+ if(a==='rmset'){const e=draft.ex[i],j=+b.dataset.j,[s]=e.sets.splice(j,1);undo.push({e,j,s});saveDraft();render()}
+ if(a==='unset'){const e=draft.ex[i],k=undo.findLastIndex(x=>x.e===e);if(k>=0){const [u]=undo.splice(k,1);e.sets.splice(u.j,0,u.s);saveDraft();render()}}
  if(a==='rmex'){draft.ex.splice(i,1);swapI=-1;noteI=-1;saveDraft();render()}
  if(a==='swap'){swapI=swapI===i?-1:i;noteI=-1;render();const el=$('#swapSel');if(el)el.focus()}
  if(a==='swapclose'){swapI=-1;render()}
