@@ -744,6 +744,12 @@ function undoBar(e){
  const w=num(u.s.w),r=num(u.s.r),cd=isCardio(e.n);
  return `<div class="undo" role="status"><span>${cd?'Bloque borrado':'Serie borrada'}${r>0?': '+(cd?esc(fmtN(r))+' min':(w>0?esc(fmtP(w))+' kg × ':'')+esc(fmtN(r))+(w>0?'':' reps')):''}</span><button class="btn ghost sm" data-a="unset">Deshacer</button></div>`;
 }
+/* último ejercicio quitado que se puede recuperar (no, si ya se ha vuelto a añadir) */
+const lastRm=()=>undo.findLast(u=>u.x&&!draft.ex.some(e=>e.n===u.x.n));
+function undoRmBar(u){
+ const k=u.x.sets.filter(s=>num(s.r)>0).length,cd=isCardio(u.x.n);
+ return `<div class="undo rm" role="status"><span><b>${esc(u.x.n)}</b> quitado${!k?'':isDone(u.x.n)?', ya marcado como hecho':`, con ${k} ${cd?'bloque':'serie'}${k>1?'s':''}`}</span><button class="btn ghost sm" data-a="unrm">Deshacer</button></div>`;
+}
 function refreshExtra(i){
  const el=document.querySelector(`.ex[data-i="${i}"] .xtra`),p=S.profile;if(!el||!draft.ex[i])return;
  const e=draft.ex[i],sc=e.sc||schemeFor(e.n,p);el.innerHTML=exExtra(e,i,p,suggest(e.n,sc));
@@ -777,7 +783,8 @@ function vHoy(p){
    </div>${undoBar(e)}
    <div class="row" style="margin-top:8px"><button class="btn ghost sm" data-a="addset">+ ${cd?'Bloque':'Serie'}</button>${cd?'':`<button class="btn ghost sm" data-a="rest">Descanso ${esc(fmtN(restFor(e.n,p)/60))} min</button>`}<button class="btn ghost sm" data-a="swap" aria-expanded="${swapI===i}">Cambiar</button>${cd?'':`<button class="btn ghost sm" data-a="uni" aria-pressed="${isUni(e.n)}">${isUni(e.n)?'Con los dos lados':'Unilateral'}</button>`}<button class="btn ghost sm" data-a="note" aria-expanded="${noteI===i}">${(S.notes||{})[e.n]?'Editar nota':'Nota'}</button><button class="btn ghost sm" data-a="rmex">Quitar</button></div>
   </div>`;
- }).join('');
+ });
+ const rm=lastRm(),none=!draft.ex.length;if(rm)exCards.splice(rm.i,0,undoRmBar(rm));
  const known=[...new Set([...Object.keys(LIB),...Object.keys((S.routine&&S.routine.lib)||{}),...allEx()])].filter(n=>!draft.ex.some(e=>e.n===n)).sort((a,b)=>a.localeCompare(b,'es'));
  const dowT=(parseD(today()).getDay()+6)%7,lw=dowT<=1?weekStats(-1):null;
  const wkCard=lw&&lw.ss.length?`<section class="card"><h3>Tu resumen de la semana pasada está listo</h3><p class="mut">${lw.ss.length} entrenos, ${lw.sets} series y ${lw.prs.length} récords</p><button class="btn sm" data-go="-1">Ver resumen</button></section>`:'';
@@ -787,7 +794,7 @@ function vHoy(p){
   <div class="chips">${days.map(d=>`<button class="chip${d.name===draft.day?' on':''}" data-day="${esc(d.name)}">${esc(d.name)}</button>`).join('')}<button class="chip${draft.day==='Libre'?' on':''}" data-day="__libre">Libre</button></div>
   ${dayAsk&&hasWork()?`<div class="tip warn"><b>Tienes un entreno de ${esc(draft.day)} a medias</b><span class="mut">Si ${dayAsk===draft.day||(dayAsk==='__libre'&&draft.day==='Libre')?'lo empiezas de nuevo':`cambias a ${esc(dayAsk==='__libre'?'Libre':dayAsk)}`}, se borra lo que has apuntado.</span><div class="row" style="margin-top:8px"><button class="btn red sm" data-a="dayok">${dayAsk===draft.day||(dayAsk==='__libre'&&draft.day==='Libre')?'Borrar y empezar de nuevo':'Borrar y cambiar'}</button><button class="btn ghost sm" data-a="dayno">Seguir con el entreno</button></div></div>`:''}
   <label style="margin-top:12px">Fecha<input type="date" id="dDate" value="${esc(draft.date)}" max="${today()}"></label>
-  <div id="exList">${exCards||'<p class="mut">Sesión libre: añade los ejercicios que vayas haciendo.</p>'}</div>
+  <div id="exList">${exCards.join('')}${none?'<p class="mut">Sesión libre: añade los ejercicios que vayas haciendo.</p>':''}</div>
   <div class="row" style="margin-top:16px"><select id="addSel" style="flex:1;margin:0" aria-label="Ejercicio a añadir"><option value="">Añadir ejercicio…</option>${known.map(n=>`<option>${esc(n)}</option>`).join('')}</select><button class="btn ghost" data-a="addex">Añadir</button></div>
   <p class="mut">Deja vacía la serie que no hagas; solo se guardan las que tengan reps.</p>
   <label style="margin-top:12px">Notas de la sesión (opcional)<textarea id="dNote" rows="2" maxlength="1000" placeholder="Cómo te has encontrado, molestias, gimnasio lleno…">${esc(draft.note||'')}</textarea></label>
@@ -1158,7 +1165,8 @@ app.addEventListener('click',async e=>{
  if(a==='addset'){const s=draft.ex[i].sets,l=s.at(-1);s.push({w:l?l.w:'',r:''});saveDraft();render()}
  if(a==='rmset'){const e=draft.ex[i],j=+b.dataset.j,[s]=e.sets.splice(j,1);undo.push({e,j,s});saveDraft();render()}
  if(a==='unset'){const e=draft.ex[i],k=undo.findLastIndex(x=>x.e===e);if(k>=0){const [u]=undo.splice(k,1);e.sets.splice(u.j,0,u.s);saveDraft();render()}}
- if(a==='rmex'){draft.ex.splice(i,1);swapI=-1;noteI=-1;saveDraft();render()}
+ if(a==='rmex'){const [x]=draft.ex.splice(i,1);undo.push({x,i});swapI=-1;noteI=-1;saveDraft();render()}
+ if(a==='unrm'){const u=lastRm();if(u){undo.splice(undo.indexOf(u),1);draft.ex.splice(u.i,0,u.x);swapI=-1;noteI=-1;saveDraft();render()}}
  if(a==='swap'){swapI=swapI===i?-1:i;noteI=-1;render();const el=$('#swapSel');if(el)el.focus()}
  if(a==='swapclose'){swapI=-1;render()}
  if(a==='done'){const on=draft.ex[i].sets.some(x=>num(x.r)>0);draft.ex[i].sets=[{w:'',r:on?'':'1'}];saveDraft();render();return}

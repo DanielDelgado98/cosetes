@@ -101,6 +101,19 @@ const casos={
   eq((await draft(p)).ex[0].sets.length,3,'deshacer tras quitar otro ejercicio');
   await quitar(0,0);await ver(p,'sem');await ver(p,'hoy');eq(await p.locator('[data-a=unset]').count(),0,'al cambiar de pestaña desaparece');
  },
+ async 'deshacer al quitar ejercicios'(){
+  const p=await abrir(datos());await serie(p,0,0,'60','9');const nombres=async()=>(await draft(p)).ex.slice(0,3).map(e=>e.n),antes=await nombres();
+  const quitar=i=>ex(p,i).locator('[data-a=rmex]').click(),des=p.locator('[data-a=unrm]');
+  await quitar(0);await quitar(1);eq([await hechas(p),(await draft(p)).ex.length,await des.count()],[[],4,1],'ejercicios quitados');
+  await des.click();await des.click();eq([await nombres(),await hechas(p),await des.count()],[antes,UNA,0],'vuelven a su sitio con sus series');
+  await quitar(0);await p.selectOption('#addSel','Press banca');await p.click('[data-a=addex]');eq(await des.count(),0,'no se duplica si lo vuelves a añadir');
+  await quitar(0);await ver(p,'sem');await ver(p,'hoy');eq(await des.count(),0,'al cambiar de pestaña desaparece');
+  await p.click('.chip[data-day="__libre"]');await p.selectOption('#addSel','Crunch');await p.click('[data-a=addex]');await quitar(0);await des.click();
+  eq((await draft(p)).ex.map(e=>e.n),['Crunch'],'único ejercicio de una sesión libre');
+  await p.selectOption('#addSel','Abdomen (circuito libre)');await p.click('[data-a=addex]');await ex(p,1).locator('[data-a=done]').click();await quitar(1);
+  eq(await p.locator('.undo.rm span').textContent(),'Abdomen (circuito libre) quitado, ya marcado como hecho','aviso del circuito');
+  await des.click();eq((await draft(p)).ex[1].sets.length,1,'el circuito vuelve marcado');
+ },
  async 'nota a medias'(){
   const p=await abrir(datos());await ex(p,0).locator('[data-a=note]').click();await p.fill('#noteIn','Asiento 4');
   await ex(p,0).locator('[data-a=addset]').click();eq(await p.inputValue('#noteIn'),'Asiento 4','nota tras añadir serie');
