@@ -718,8 +718,8 @@ function setWs(e,sg){const ws=[...new Set(e.sets.map(s=>num(s.w)).filter(x=>x>0)
 function exExtra(e,i,p,sg){
  const ws=setWs(e,sg),W=ws[0],wu=warmups(e.n,W,p),done=new Set(e.wu||[]),bar=isBar(e.n);
  return (wu.length?`<div class="wu"><span class="mut">Calentamiento</span>${wu.map(x=>{const k=x.w+'x'+x.r;return `<button class="wuc${done.has(k)?' on':''}" data-a="wu" data-k="${esc(k)}" aria-pressed="${done.has(k)}">${esc(fmtP(x.w))}×${x.r}</button>`}).join('')}</div>`:'')
-  +(bar&&ws.length?`<p class="plt">${ws.slice(0,3).map(w=>`<span class="pll">${plateSVG(w,p)}<span>Discos para ${esc(fmtP(w))} kg: <b>${esc(platesTxt(w,p))}</b></span></span>`).join('')}</p>`:'')
-  +(bar&&wu.length>1?`<p class="plt mut">Calentamiento, por lado: ${wu.slice(1).map(x=>esc(fmtP(x.w))+' → '+esc(platesShort(x.w,p))).join('; ')}</p>`:'');
+  +(bar&&ws.length?`<p class="plt">${ws.slice(0,3).map(w=>`<span class="pll">${plateSVG(w,p)}<span>Discos para <span class="nw">${esc(fmtP(w))} kg:</span> <b>${esc(platesTxt(w,p))}</b></span></span>`).join('')}</p>`:'')
+  +(bar&&wu.length>1?`<p class="plt mut">Calentamiento, por lado: ${wu.slice(1).map(x=>'<span class="nw">'+esc(fmtP(x.w))+' → '+esc(platesShort(x.w,p))+'</span>').join('; ')}</p>`:'');
 }
 function refreshExtra(i){
  const el=document.querySelector(`.ex[data-i="${i}"] .xtra`),p=S.profile;if(!el||!draft.ex[i])return;
@@ -953,6 +953,8 @@ function render(){
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
  app.innerHTML=tab==='hoy'?vHoy(p):tab==='prog'?vProg(p):tab==='sem'?vSem(p):tab==='plan'?vPlan(p):vPerfil(p);
  flash='';
+ /* deja a la vista el día elegido: al repintar, la fila de días vuelve al principio */
+ const on=tab==='hoy'&&$('.chip.on');if(on){const c=on.parentElement;c.scrollLeft=on.offsetLeft-c.offsetLeft-(c.clientWidth-on.offsetWidth)/2}
  if(tab==='prog'){
   const h=exSel?hist(exSel):[];
   draw('cEx',h.map(x=>({x:x.date,y:Math.round(best(x.sets)*10)/10})),'kg');
