@@ -1,0 +1,69 @@
+/* Vidrio (propuesta). Se carga después de app.css y solo cambia la apariencia.
+   Criterio (Apple HIG, Materials): vidrio de verdad, con desenfoque, solo en la capa de controles
+   que flota sobre el contenido (cabecera, barra de pestañas, temporizador, chips de día).
+   Las tarjetas de contenido usan un material esmerilado más opaco para que los números se lean bien.
+   Detrás hay un fondo fijo con manchas suaves de los colores de los discos (rojo, azul, amarillo, verde):
+   sin algo detrás, el vidrio no se nota. */
+:root{
+ --glass:light-dark(rgb(255 255 255/.74),rgb(30 34 40/.74));
+ --glass-strong:light-dark(rgb(255 255 255/.78),rgb(28 32 38/.74));
+ --glass-edge:light-dark(rgb(255 255 255/.85),rgb(255 255 255/.12));
+ --glass-line:light-dark(rgb(29 33 39/.10),rgb(255 255 255/.08));
+ --glass-shadow:light-dark(0 8px 28px rgb(30 40 60/.10),0 10px 30px rgb(0 0 0/.35));
+ --card:var(--glass-strong);
+ --line:var(--glass-line);
+ --soft:light-dark(rgb(255 255 255/.5),rgb(255 255 255/.05));
+}
+html{background:var(--bg)}
+body{background:transparent;isolation:isolate}
+body::before{content:'';position:fixed;inset:-10%;z-index:-1;pointer-events:none;
+ background:
+  radial-gradient(38% 30% at 12% 8%,light-dark(rgb(31 79 216/.24),rgb(91 128 242/.34)),transparent 70%),
+  radial-gradient(34% 28% at 92% 22%,light-dark(rgb(215 38 61/.20),rgb(240 80 106/.28)),transparent 70%),
+  radial-gradient(40% 30% at 85% 78%,light-dark(rgb(242 183 5/.24),rgb(242 183 5/.18)),transparent 70%),
+  radial-gradient(36% 30% at 10% 70%,light-dark(rgb(30 138 80/.18),rgb(61 196 124/.22)),transparent 70%);
+ filter:blur(20px)}
+
+/* la cabecera deja de ser un bloque negro: vidrio oscuro con el mismo texto claro */
+header{background:light-dark(rgb(29 33 39/.86),rgb(15 17 21/.62));-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);
+ border-bottom:1px solid rgb(255 255 255/.08);border-radius:0 0 22px 22px;box-shadow:var(--glass-shadow)}
+
+/* tarjetas: material esmerilado con canto claro arriba */
+.card,.ex,.mgrid,.subnav,.xedit{background:var(--card);-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%);
+ border:1px solid var(--glass-line);box-shadow:inset 0 1px 0 var(--glass-edge),var(--glass-shadow)}
+.card{border-radius:20px}
+.ex{border-radius:18px}
+.card:not(.plain) .ex{background:light-dark(rgb(255 255 255/.55),rgb(255 255 255/.04));box-shadow:inset 0 1px 0 var(--glass-edge);-webkit-backdrop-filter:none;backdrop-filter:none}
+.card.plain{background:transparent;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.prcard{background:light-dark(rgb(242 183 5/.85),rgb(242 183 5/.88))}
+
+/* campos y botones */
+input,select,textarea{background:light-dark(rgb(255 255 255/.7),rgb(0 0 0/.22));border-color:var(--glass-line);border-radius:12px}
+.btn{border-radius:12px;box-shadow:inset 0 1px 0 rgb(255 255 255/.28),0 4px 14px light-dark(rgb(31 79 216/.25),rgb(0 0 0/.3))}
+.btn.ghost{background:light-dark(rgb(255 255 255/.45),rgb(255 255 255/.05));box-shadow:inset 0 1px 0 var(--glass-edge)}
+.btn.big{border-radius:16px}
+.chip{background:var(--glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-color:var(--glass-line);box-shadow:inset 0 1px 0 var(--glass-edge)}
+.chip.on{background:var(--ink);color:var(--bg);box-shadow:none}
+.pill{background:light-dark(rgb(255 255 255/.5),rgb(255 255 255/.06))}
+
+/* controles flotantes: el vidrio "de verdad" */
+nav{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));padding-bottom:0;max-width:620px;margin:0 auto;border-radius:24px;
+ background:var(--glass);-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);
+ border:1px solid var(--glass-line);box-shadow:inset 0 1px 0 var(--glass-edge),var(--glass-shadow);overflow:hidden}
+nav button{min-height:58px}
+nav button.on::before{top:auto;bottom:6px;left:38%;right:38%;height:3px;border-radius:3px}
+body{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+body.resting{padding-bottom:calc(170px + env(safe-area-inset-bottom))}
+#rest{bottom:calc(80px + env(safe-area-inset-bottom));background:rgb(22 25 30/.84);-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);
+ border-radius:22px;box-shadow:inset 0 1px 0 rgb(255 255 255/.14),0 0 0 1px rgb(255 255 255/.08),0 12px 30px rgb(0 0 0/.35)}
+#rest button{border-color:rgb(255 255 255/.16);background:rgb(255 255 255/.06)}
+#rest button.go{background:var(--yel)}
+
+/* sin desenfoque (navegadores antiguos) o con «reducir transparencia»: superficies opacas */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+ :root{--card:light-dark(#fff,#1e2228);--glass:light-dark(#fff,#1e2228)}
+}
+@media (prefers-reduced-transparency:reduce){
+ :root{--card:light-dark(#fff,#1e2228);--glass:light-dark(#fff,#1e2228)}
+ body::before{display:none}
+}
