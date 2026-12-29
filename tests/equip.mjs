@@ -45,7 +45,12 @@ if(!/Remo en polea unilateral/.test(await pg.locator(e1+' h3').textContent()))fa
 if(!/reps izq\. \/ der\./.test(await pg.locator(e1+' .sets').textContent()))fail('falta la cabecera de reps por lado');
 if(await pg.locator(e1+' input[data-f=ri]').count()!==3||await pg.locator(e1+' input[data-f=rd]').count()!==3)fail('debería haber una casilla de reps por lado en cada serie');
 if(await pg.locator(e1+' input[data-f=w]').first().inputValue()!=='22')fail('se perdió el peso escrito');
-for(let j=0;j<3;j++){await pg.locator(e1+' input[data-f=ri]').nth(j).fill('10');await pg.locator(e1+' input[data-f=rd]').nth(j).fill(j===0?'9':'10')}
+for(let j=0;j<3;j++)await pg.locator(e1+' input[data-f=ri]').nth(j).fill('10');
+// el derecho se rellena solo con lo del izquierdo; se corrige a mano cuando no coincide
+for(let j=0;j<3;j++)if(await pg.locator(e1+' input[data-f=rd]').nth(j).inputValue()!=='10')fail('el lado derecho no copió al izquierdo en la serie '+(j+1));
+await pg.locator(e1+' input[data-f=rd]').first().fill('9');
+await pg.locator(e1+' input[data-f=ri]').first().fill('10');
+if(await pg.locator(e1+' input[data-f=rd]').first().inputValue()!=='9')fail('el lado derecho corregido a mano no debe sobrescribirse');
 for(let j=0;j<3;j++){await pg.locator(e0+' input[data-f=w]').nth(j).fill('12');await pg.locator(e0+' input[data-f=r]').nth(j).fill('12')}
 if(shots)await pg.screenshot({path:shots+'/equip-hoy.png'});
 await pg.click('button[data-a=save]');

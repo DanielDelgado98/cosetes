@@ -1061,7 +1061,11 @@ app.addEventListener('submit',e=>{
 app.addEventListener('input',e=>{
  const t=e.target;
  if(t.dataset.f==='r'||t.dataset.f==='ri'||t.dataset.f==='rd')freshDate();
- if(t.dataset.f){const i=+t.closest('.ex').dataset.i,j=+t.dataset.j;draft.ex[i].sets[j][t.dataset.f]=t.value;if(t.dataset.f==='ri'||t.dataset.f==='rd')draft.ex[i].sets[j].r=String(sideR(draft.ex[i].sets[j]));saveDraft();if(t.dataset.f==='w')refreshExtra(i)}
+ if(t.dataset.f){const i=+t.closest('.ex').dataset.i,j=+t.dataset.j;const x=draft.ex[i].sets[j];x[t.dataset.f]=t.value;
+  /* el lado derecho copia al izquierdo hasta que lo cambies a mano */
+  if(t.dataset.f==='ri'&&(x.rdAuto||String(x.rd??'')==='')){x.rd=t.value;x.rdAuto=true;const o=t.closest('.lr').querySelector('[data-f=rd]');if(o)o.value=t.value}
+  if(t.dataset.f==='rd')x.rdAuto=false;
+  if(t.dataset.f==='ri'||t.dataset.f==='rd')x.r=String(sideR(x));saveDraft();if(t.dataset.f==='w')refreshExtra(i)}
  if(t.id==='dDate'){draft.date=t.value||today();draft.dateSet=today();saveDraft()}
  if(t.id==='noteIn')noteTxt[draft.ex[+t.closest('.ex').dataset.i].n]=t.value;
  if(t.id==='dNote'){draft.note=t.value;saveDraft()}
