@@ -131,6 +131,8 @@ details.sug p{margin:8px 2px 0;color:var(--mut);font-size:14px}
 .sets.pv>.mut:nth-child(2){text-align:left}
 .sets input{margin:0;text-align:center;font-stretch:var(--cond);font-size:22px;font-weight:800;min-height:48px;font-variant-numeric:tabular-nums}
 .sets input::placeholder{color:var(--mut);opacity:.55;font-weight:600}
+.sets .lr{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.sets .lr input{font-size:20px;padding:8px 2px}
 .sets .n{font-size:14px;font-weight:700;color:var(--mut);text-align:center;font-variant-numeric:tabular-nums}
 .sets .prev{font-size:14px;font-weight:600;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
