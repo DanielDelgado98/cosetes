@@ -12,6 +12,7 @@ Sin dependencias ni paso de compilación: HTML, CSS y JavaScript. La copia en la
 |---|---|
 | `index.html` | Estructura de la página, cabecera, temporizador y barra de navegación |
 | `css/app.css` | Estilos (tema claro/oscuro automático) |
+| `css/glass.css` | Capa de vidrio sobre los estilos base (barra flotante, cabecera, temporizador, tarjetas esmeriladas) |
 | `js/app.js` | Toda la lógica: datos, copia en la nube, plan, sugerencias, récords, vistas y eventos |
 | `js/config.js` | URL y clave pública de Supabase (vacío = sin nube) |
 | `supabase/schema.sql` | Tabla y reglas de seguridad para la copia en la nube |
