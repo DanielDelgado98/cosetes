@@ -89,6 +89,18 @@ const casos={
   await ex(p,2).locator('[data-a=swap]').click();await p.selectOption('#swapSel','Dominadas');await p.click('[data-a=swapok]');
   eq((await draft(p)).ex.slice(2,4).map(e=>[e.n,e.sets.length]),[['Dominadas',3],['Press militar',3]],'sin empezar se sustituye entero');
  },
+ async 'deshacer al borrar series'(){
+  const p=await abrir(datos());for(const [j,r] of [[0,'9'],[1,'8'],[2,'7']])await serie(p,0,j,'60',r);
+  const quitar=(i,j)=>ex(p,i).locator(`[data-a=rmset][data-j="${j}"]`).click(),des=i=>ex(p,i).locator('[data-a=unset]');
+  await quitar(0,0);await quitar(0,1);await quitar(1,0);
+  eq([await hechas(p),(await draft(p)).ex[1].sets.length],[['Press banca 60x8'],2],'series borradas');
+  await des(0).click();eq(await hechas(p),['Press banca 60x8','Press banca 60x7'],'deshacer la última');
+  await des(0).click();eq(await hechas(p),['Press banca 60x9','Press banca 60x8','Press banca 60x7'],'deshacer la anterior');
+  eq([await des(0).count(),await des(1).count()],[0,1],'cada ejercicio ofrece lo suyo');
+  await ex(p,0).locator('[data-a=rmex]').click();await des(0).click();
+  eq((await draft(p)).ex[0].sets.length,3,'deshacer tras quitar otro ejercicio');
+  await quitar(0,0);await ver(p,'sem');await ver(p,'hoy');eq(await p.locator('[data-a=unset]').count(),0,'al cambiar de pestaña desaparece');
+ },
  async 'nota a medias'(){
   const p=await abrir(datos());await ex(p,0).locator('[data-a=note]').click();await p.fill('#noteIn','Asiento 4');
   await ex(p,0).locator('[data-a=addset]').click();eq(await p.inputValue('#noteIn'),'Asiento 4','nota tras añadir serie');
