@@ -145,7 +145,7 @@ function cleanData(d){
  if(d.profile&&typeof d.profile==='object')out.profile=d.profile;
  if(d.routine&&typeof d.routine==='object')out.routine=d.routine;
  const ok=(x,keys)=>x&&typeof x==='object'&&keys.every(k=>x[k]!=null);
- if(isArr(d.sessions))out.sessions=d.sessions.filter(s=>ok(s,['id','date'])&&isArr(s.ex)).map(s=>({...s,ts:s.ts||s.date,ex:s.ex.filter(e=>e&&e.n&&isArr(e.sets)).map(e=>({n:String(e.n),sets:e.sets.map(z=>({w:num(z.w)??0,r:num(z.r)??0})).filter(z=>z.r>0)}))}));
+ if(isArr(d.sessions))out.sessions=d.sessions.filter(s=>ok(s,['id','date'])&&isArr(s.ex)).map(s=>({...s,ts:s.ts||s.date,ex:s.ex.filter(e=>e&&e.n&&isArr(e.sets)).map(e=>({n:String(e.n),sets:e.sets.map(z=>{const o={w:num(z.w)??0,r:num(z.r)??0};if(Array.isArray(z.lr)&&z.lr.length===2&&z.lr.every(v=>num(v)!=null))o.lr=z.lr.map(v=>num(v));return o}).filter(z=>z.r>0)}))}));
  if(isArr(d.weights))out.weights=d.weights.filter(w=>ok(w,['id','date'])&&num(w.kg)>0).map(w=>({id:String(w.id),date:w.date,kg:num(w.kg)}));
  if(isArr(d.meas))out.meas=d.meas.filter(m=>ok(m,['id','date']));
  if(isArr(d.comp))out.comp=d.comp.filter(c=>ok(c,['id','date']));
@@ -304,6 +304,11 @@ function uniInfo(b){const x=info(b);return [x[0],x[1],x[2]==='b'?'':x[2]||'','u'
 const isBar=n=>info(n)[2]==='b';
 const isDb=n=>info(n)[2]==='m';
 const isUni=n=>info(n)[3]==='u';
+/* unilateral: cada serie guarda las reps de cada lado en lr [izquierda, derecha]; r es el lado más flojo,
+   que es el que manda para la progresión, los récords y el 1RM estimado */
+const repTxt=x=>Array.isArray(x.lr)?x.lr.map(fmtN).join('/'):fmtN(x.r);
+function sideR(x){const a=num(x.ri),b=num(x.rd),v=[a,b].filter(y=>y>0);return v.length?Math.min(...v):''}
+const saveSet=(x,uni)=>{if(uni&&(num(x.ri)>0||num(x.rd)>0)){const a=num(x.ri)??0,b=num(x.rd)??0;return {w:num(x.w)??0,r:sideR(x),lr:[a,b]}}return {w:num(x.w)??0,r:num(x.r)}};
 const uniBase=n=>isUni(n)?n.slice(0,-UNI.length):n;
 const isCardio=n=>info(n)[0]==='k';
 const isDone=n=>info(n)[0]==='h';
@@ -778,8 +783,8 @@ function vHoy(p){
    ${noteI===i?notePanel(e):''}${swapI===i?swapPanel(e,p):''}
    <details class="sug k-${sg.k}"><summary>${sg.k==='cardio'?esc(hist(e.n).length?'Objetivo: '+fmtN(sg.r)+' min':'Primera vez: '+sc.lo+'–'+sc.hi+' min'):sg.k==='new'&&sg.w!=null?esc('Prueba con '+fmtN(sg.w)+' kg'):sg.k==='new'?(info(e.n)[1]==='Core'?'Primera vez: peso opcional':'Primera vez: elige peso'):sg.w==null?'+1 rep por serie':esc(SGL[sg.k]+fmtN(sg.w)+' kg')}</summary><p>${esc(sg.txt)}</p></details>
    <div class="xtra">${exExtra(e,i,p,sg)}</div>
-   <div class="sets pv"><span></span><span class="mut">Anterior</span><span class="mut" style="text-align:center">${cd?cMet(e.n):isDb(e.n)?'kg c/u':'kg'}</span><span class="mut" style="text-align:center">${cd?'min':isUni(e.n)?'reps/lado':'reps'}</span><span></span>
-   ${e.sets.map((s,j)=>{const q=ls&&ls.sets[j];return `<span class="n">${j+1}</span><span class="prev">${q?(cd?esc(cTxt(e.n,q)):esc(fmtN(q.w))+'×'+esc(q.r)):'—'}</span><input inputmode="decimal" data-f="w" data-j="${j}" value="${esc(s.w)}" placeholder="${cd?'opcional':esc(sg.w??'kg')}" aria-label="${cd?(cMet(e.n)==='nivel'?'Nivel':'Kilómetros'):'Peso'} serie ${j+1}"><input inputmode="${cd?'decimal':'numeric'}" data-f="r" data-j="${j}" value="${esc(s.r)}" placeholder="${esc(sg.r)}" aria-label="${cd?'Minutos':'Reps'} serie ${j+1}"><button class="x" data-a="rmset" data-j="${j}" aria-label="Quitar serie">×</button>`}).join('')}
+   <div class="sets pv"><span></span><span class="mut">Anterior</span><span class="mut" style="text-align:center">${cd?cMet(e.n):isDb(e.n)?'kg c/u':'kg'}</span><span class="mut" style="text-align:center">${cd?'min':isUni(e.n)?'reps izq. / der.':'reps'}</span><span></span>
+   ${e.sets.map((s,j)=>{const q=ls&&ls.sets[j];return `<span class="n">${j+1}</span><span class="prev">${q?(cd?esc(cTxt(e.n,q)):esc(fmtN(q.w))+'×'+esc(repTxt(q))):'—'}</span><input inputmode="decimal" data-f="w" data-j="${j}" value="${esc(s.w)}" placeholder="${cd?'opcional':esc(sg.w??'kg')}" aria-label="${cd?(cMet(e.n)==='nivel'?'Nivel':'Kilómetros'):'Peso'} serie ${j+1}">${isUni(e.n)?`<span class="lr"><input inputmode="numeric" data-f="ri" data-j="${j}" value="${esc(s.ri??'')}" placeholder="${esc(sg.r)}" aria-label="Reps lado izquierdo, serie ${j+1}"><input inputmode="numeric" data-f="rd" data-j="${j}" value="${esc(s.rd??'')}" placeholder="${esc(sg.r)}" aria-label="Reps lado derecho, serie ${j+1}"></span>`:`<input inputmode="${cd?'decimal':'numeric'}" data-f="r" data-j="${j}" value="${esc(s.r)}" placeholder="${esc(sg.r)}" aria-label="${cd?'Minutos':'Reps'} serie ${j+1}">`}<button class="x" data-a="rmset" data-j="${j}" aria-label="Quitar serie">×</button>`}).join('')}
    </div>${undoBar(e)}
    <div class="row" style="margin-top:8px"><button class="btn ghost sm" data-a="addset">+ ${cd?'Bloque':'Serie'}</button>${cd?'':`<button class="btn ghost sm" data-a="rest">Descanso ${esc(fmtN(restFor(e.n,p)/60))} min</button>`}<button class="btn ghost sm" data-a="swap" aria-expanded="${swapI===i}">Cambiar</button>${cd?'':`<button class="btn ghost sm" data-a="uni" aria-pressed="${isUni(e.n)}">${isUni(e.n)?'Con los dos lados':'Unilateral'}</button>`}<button class="btn ghost sm" data-a="note" aria-expanded="${noteI===i}">${(S.notes||{})[e.n]?'Editar nota':'Nota'}</button><button class="btn ghost sm" data-a="rmex">Quitar</button></div>
   </div>`;
@@ -835,8 +840,8 @@ function vSessEdit(p){
  <label style="margin-top:10px">Notas de la sesión<textarea id="sNote" rows="2" maxlength="1000">${esc(sEdit.note||'')}</textarea></label>
  ${sEdit.ex.map((e,i)=>`<div class="ex sx" data-si="${i}">
   <div class="row" style="justify-content:space-between"><h3>${esc(e.n)}</h3><button class="btn ghost sm" data-s="rmex">Quitar ejercicio</button></div>
-  <div class="sets" style="margin-top:8px"><span></span><span class="mut" style="text-align:center">kg</span><span class="mut" style="text-align:center">reps</span><span></span>
-  ${e.sets.map((s,j)=>`<span class="n">${j+1}</span><input inputmode="decimal" data-sf="w" data-j="${j}" value="${esc(s.w)}" placeholder="kg" aria-label="Peso serie ${j+1}"><input inputmode="numeric" data-sf="r" data-j="${j}" value="${esc(s.r)}" placeholder="reps" aria-label="Reps serie ${j+1}"><button class="x" data-s="rmset" data-j="${j}" aria-label="Quitar serie">×</button>`).join('')}
+  <div class="sets" style="margin-top:8px"><span></span><span class="mut" style="text-align:center">kg</span><span class="mut" style="text-align:center">${isUni(e.n)?'reps izq. / der.':'reps'}</span><span></span>
+  ${e.sets.map((s,j)=>`<span class="n">${j+1}</span><input inputmode="decimal" data-sf="w" data-j="${j}" value="${esc(s.w)}" placeholder="kg" aria-label="Peso serie ${j+1}">${isUni(e.n)?`<span class="lr"><input inputmode="numeric" data-sf="ri" data-j="${j}" value="${esc(s.ri??'')}" placeholder="izq." aria-label="Reps lado izquierdo, serie ${j+1}"><input inputmode="numeric" data-sf="rd" data-j="${j}" value="${esc(s.rd??'')}" placeholder="der." aria-label="Reps lado derecho, serie ${j+1}"></span>`:`<input inputmode="numeric" data-sf="r" data-j="${j}" value="${esc(s.r)}" placeholder="reps" aria-label="Reps serie ${j+1}">`}<button class="x" data-s="rmset" data-j="${j}" aria-label="Quitar serie">×</button>`).join('')}
   </div>
   <div class="row" style="margin-top:8px"><button class="btn ghost sm" data-s="addset">+ Serie</button></div>
  </div>`).join('')||'<p class="mut">Sin ejercicios: añade al menos uno.</p>'}
@@ -862,7 +867,7 @@ function vProg(p){
   <div><div class="big" style="color:${bestNow>=first?'var(--grn)':'var(--red)'}">${bestNow-first>=0?'+':''}${bestNow-first} kg</div><span class="mut">desde ${esc(fmtD(h[0].date))}</span></div></div>
   ${chartSVG('cEx')}
   <div class="scroll"><table><thead><tr><th>Fecha</th><th>Series (kg×reps)</th><th>1RM est.</th></tr></thead><tbody>
-  ${h.slice().reverse().slice(0,8).map(x=>`<tr><td>${esc(fmtD(x.date))}</td><td>${x.sets.map(s=>esc(fmtN(s.w))+'×'+esc(s.r)).join(', ')}</td><td>${Math.round(best(x.sets))}</td></tr>`).join('')}
+  ${h.slice().reverse().slice(0,8).map(x=>`<tr><td>${esc(fmtD(x.date))}</td><td>${x.sets.map(s=>esc(fmtN(s.w))+'×'+esc(repTxt(s))).join(', ')}</td><td>${Math.round(best(x.sets))}</td></tr>`).join('')}
   </tbody></table></div>
   <p class="mut">1RM estimado con Epley: peso × (1 + reps/30). Sirve para comparar sesiones con reps distintas.</p>`
  :'<p class="mut">Cuando guardes tu primera sesión verás aquí la evolución de cada ejercicio.</p>'}
@@ -1055,8 +1060,8 @@ app.addEventListener('submit',e=>{
 });
 app.addEventListener('input',e=>{
  const t=e.target;
- if(t.dataset.f==='r')freshDate();
- if(t.dataset.f){const i=+t.closest('.ex').dataset.i,j=+t.dataset.j;draft.ex[i].sets[j][t.dataset.f]=t.value;saveDraft();if(t.dataset.f==='w')refreshExtra(i)}
+ if(t.dataset.f==='r'||t.dataset.f==='ri'||t.dataset.f==='rd')freshDate();
+ if(t.dataset.f){const i=+t.closest('.ex').dataset.i,j=+t.dataset.j;draft.ex[i].sets[j][t.dataset.f]=t.value;if(t.dataset.f==='ri'||t.dataset.f==='rd')draft.ex[i].sets[j].r=String(sideR(draft.ex[i].sets[j]));saveDraft();if(t.dataset.f==='w')refreshExtra(i)}
  if(t.id==='dDate'){draft.date=t.value||today();draft.dateSet=today();saveDraft()}
  if(t.id==='noteIn')noteTxt[draft.ex[+t.closest('.ex').dataset.i].n]=t.value;
  if(t.id==='dNote'){draft.note=t.value;saveDraft()}
@@ -1074,7 +1079,7 @@ app.addEventListener('change',e=>{
  }
  if(t.id==='exSel'){exSel=t.value;render()}
  if(t.id==='measSel'){measSel=t.value;render()}
- if(t.dataset.f==='r'&&num(t.value)>0&&p.autoRest!==false&&!isCardio(draft.ex[+t.closest('.ex').dataset.i].n)){const n=draft.ex[+t.closest('.ex').dataset.i].n;startRest(restFor(n,p),'Descanso tras '+n)}
+ if((t.dataset.f==='r'&&num(t.value)>0||(t.dataset.f==='ri'||t.dataset.f==='rd')&&(()=>{const x=draft.ex[+t.closest('.ex').dataset.i].sets[+t.dataset.j];return num(x.ri)>0&&num(x.rd)>0})())&&p.autoRest!==false&&!isCardio(draft.ex[+t.closest('.ex').dataset.i].n)){const n=draft.ex[+t.closest('.ex').dataset.i].n;startRest(restFor(n,p),'Descanso tras '+n)}
  if(t.hasAttribute('data-rsel')&&rEdit){
   const di=+t.closest('[data-di]').dataset.di,v=t.value;if(!v)return;
   if(v==='__new'){newExDay=di;render();return}
@@ -1092,7 +1097,7 @@ app.addEventListener('click',async e=>{
  if(b.dataset.go){wkOff=+b.dataset.go;tab='sem';prBanner=null;render();window.scrollTo(0,0);return}
  if(b.dataset.a==='copysem'){try{await navigator.clipboard.writeText(weekText(p,weekStats(wkOff),weekStats(wkOff-1)));$('#csMsg').textContent='Copiado.'}catch(err){$('#csMsg').textContent='Tu navegador no permite copiar.'}return}
  if(b.dataset.ask){confirmDel=b.dataset.ask;render();return}
- if(b.dataset.edit){const s=S.sessions.find(x=>x.id===b.dataset.edit);if(s){sEdit=JSON.parse(JSON.stringify(s));sEdit.ex=sEdit.ex||[];sErr='';confirmDel=null;render();window.scrollTo(0,0)}return}
+ if(b.dataset.edit){const s=S.sessions.find(x=>x.id===b.dataset.edit);if(s){sEdit=JSON.parse(JSON.stringify(s));sEdit.ex=sEdit.ex||[];sEdit.ex.forEach(e=>e.sets.forEach(x=>{if(Array.isArray(x.lr)){x.ri=x.lr[0]||'';x.rd=x.lr[1]||''}}));sErr='';confirmDel=null;render();window.scrollTo(0,0)}return}
  const sa=b.dataset.s;
  if(sa&&sEdit){
   const sx=b.closest('.sx'),i=sx?+sx.dataset.si:-1;
@@ -1102,7 +1107,7 @@ app.addEventListener('click',async e=>{
   if(sa==='addex'){const n=$('#sAdd').value;if(!n)return;sEdit.ex.push({n,sets:[{w:'',r:''}]})}
   if(sa==='cancel'){sEdit=null;sErr='';render();return}
   if(sa==='save'){
-   const ex=sEdit.ex.map(x=>({n:x.n,sets:x.sets.map(s=>({w:num(s.w)??0,r:num(s.r)})).filter(s=>s.r>0&&s.w>=0)})).filter(x=>x.sets.length);
+   const ex=sEdit.ex.map(x=>({n:x.n,sets:x.sets.map(s=>saveSet(s,isUni(x.n))).filter(s=>s.r>0&&s.w>=0)})).filter(x=>x.sets.length);
    if(!ex.length){sErr='Deja al menos una serie con reps. Si quieres eliminar el entreno entero, usa Borrar en el historial.';render();return}
    if(!/^\d{4}-\d{2}-\d{2}$/.test(sEdit.date||'')){sErr='Pon una fecha válida.';render();return}
    if(sEdit.date>today()){sErr='La fecha no puede ser futura.';render();return}
@@ -1174,7 +1179,7 @@ app.addEventListener('click',async e=>{
   const old=draft.ex[i],n=isUni(old.n)?uniBase(old.n):old.n+UNI;
   if(draft.ex.some((e,j)=>j!==i&&e.n===n))return;
   const sg=suggest(n,old.sc||schemeFor(old.n,p));
-  draft.ex[i]={...old,n,sets:old.sets.map(x=>({w:x.w===''||x.w===sg.w||x.w===suggest(old.n,old.sc||schemeFor(old.n,p)).w?(sg.w??''):x.w,r:x.r}))};
+  draft.ex[i]={...old,n,sets:old.sets.map(x=>({w:x.w===''||x.w===sg.w||x.w===suggest(old.n,old.sc||schemeFor(old.n,p)).w?(sg.w??''):x.w,...(isUni(n)?{r:x.r,ri:x.r,rd:x.r}:{r:x.ri!=null||x.rd!=null?String(sideR(x)):x.r})}))};
   swapI=-1;noteI=-1;saveDraft();render();return;
  }
  if(a==='swapok'){
@@ -1207,7 +1212,7 @@ app.addEventListener('click',async e=>{
  if(a==='shpaste'){const c=shareCode($('#shIn').value),r=c&&decodeRoutine(c);if(r){shared=r;shareMsg='';tab='hoy';render();window.scrollTo(0,0)}else{flash='No reconozco ese enlace o código.';render()}}
  if(a==='addex'){const n=$('#addSel').value;if(!n)return;const sc=schemeFor(n,p),sg=suggest(n,sc);draft.ex.push({n,sc:{sets:sc.sets,lo:sc.lo,hi:sc.hi},sets:Array.from({length:sc.sets},()=>({w:sg.w??'',r:''}))});saveDraft();render()}
  if(a==='save'){
-  const ex=draft.ex.map(x=>({n:x.n,sets:x.sets.map(s=>({w:num(s.w)??0,r:num(s.r)})).filter(s=>s.r>0&&s.w>=0)})).filter(x=>x.sets.length);
+  const ex=draft.ex.map(x=>({n:x.n,sets:x.sets.map(s=>saveSet(s,isUni(x.n))).filter(s=>s.r>0&&s.w>=0)})).filter(x=>x.sets.length);
   if(!ex.length){flash='Apunta al menos una serie con reps antes de guardar.';render();return}
   const date=/^\d{4}-\d{2}-\d{2}$/.test(draft.date||'')&&draft.date<=today()?draft.date:today();
   const s={id:uid(),ts:new Date().toISOString(),date,day:draft.day,ex},nt=String(draft.note||'').trim().slice(0,1000);if(nt)s.note=nt;

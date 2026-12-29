@@ -42,13 +42,17 @@ if(!/kg c\/u/.test(await pg.locator(e0+' .sets').textContent()))fail('las mancue
 await pg.locator(e1+' input[data-f=w]').first().fill('22');
 await pg.click(e1+' button[data-a=uni]');
 if(!/Remo en polea unilateral/.test(await pg.locator(e1+' h3').textContent()))fail('no pasó a unilateral');
-if(!/reps\/lado/.test(await pg.locator(e1+' .sets').textContent()))fail('falta reps/lado');
+if(!/reps izq\. \/ der\./.test(await pg.locator(e1+' .sets').textContent()))fail('falta la cabecera de reps por lado');
+if(await pg.locator(e1+' input[data-f=ri]').count()!==3||await pg.locator(e1+' input[data-f=rd]').count()!==3)fail('debería haber una casilla de reps por lado en cada serie');
 if(await pg.locator(e1+' input[data-f=w]').first().inputValue()!=='22')fail('se perdió el peso escrito');
-for(let j=0;j<3;j++){await pg.locator(e1+' input[data-f=r]').nth(j).fill('10')}
+for(let j=0;j<3;j++){await pg.locator(e1+' input[data-f=ri]').nth(j).fill('10');await pg.locator(e1+' input[data-f=rd]').nth(j).fill(j===0?'9':'10')}
 for(let j=0;j<3;j++){await pg.locator(e0+' input[data-f=w]').nth(j).fill('12');await pg.locator(e0+' input[data-f=r]').nth(j).fill('12')}
 if(shots)await pg.screenshot({path:shots+'/equip-hoy.png'});
 await pg.click('button[data-a=save]');
 await pg.waitForSelector('text=Sesión guardada');
+// cada serie guarda las reps de cada lado; r es el lado más flojo
+const us=await pg.evaluate(()=>JSON.parse(localStorage.getItem('gymapp-v1')).sessions.at(-1).ex.find(e=>e.n==='Remo en polea unilateral').sets[0]);
+if(us.r!==9||JSON.stringify(us.lr)!=='[10,9]')fail('serie unilateral guardada: '+JSON.stringify(us));
 // la rutina guarda las mancuernas; el unilateral fue solo hoy
 const r=await pg.evaluate(()=>JSON.parse(localStorage.getItem('gymapp-v1')).routine.days[0].ex.map(x=>x.n));
 if(r[0]!=='Aperturas con mancuernas'||r[1]!=='Remo en polea')fail('rutina inesperada: '+r.join(', '));
@@ -63,7 +67,7 @@ await pg.click('nav button[data-t=hoy]');
 await pg.click(e1+' button[data-a=uni]');
 if(!/Remo en polea unilateral/.test(await pg.locator(e1+' h3').textContent()))fail('el botón no alterna');
 const prev=await pg.locator(e1+' .prev').first().textContent();
-if(prev!=='22×10')fail('anterior del unilateral: '+prev);
+if(prev!=='22×10/9')fail('anterior del unilateral: '+prev);
 await pg.click(e1+' button[data-a=uni]');
 if(!/reps</.test(await pg.locator(e1+' .sets').innerHTML()))fail('no volvió a reps');
 if(errs.length)fail('errores: '+errs.join(' | '));
