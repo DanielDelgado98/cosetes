@@ -38,6 +38,13 @@ const ALT={'Press banca':['Press banca con mancuernas'],'Aperturas en polea':['A
  'Sentadilla':['Sentadilla goblet','Sentadilla búlgara'],'Prensa':['Sentadilla goblet','Sentadilla búlgara'],'Extensión de cuádriceps':['Sentadilla búlgara','Sentadilla goblet'],
  'Peso muerto rumano':['Peso muerto rumano con mancuernas'],'Curl femoral':['Peso muerto rumano con mancuernas'],'Hip thrust':['Sentadilla búlgara'],'Gemelos de pie':['Gemelos con mancuernas'],
  'Curl con barra':['Curl con mancuernas'],'Press francés':['Extensión tríceps con mancuerna'],'Extensión tríceps polea':['Extensión tríceps con mancuerna','Patada de tríceps'],'Crunch en polea':['Crunch']};
+/* músculos que trabajan como apoyo: cada serie les cuenta media en «Series por músculo»
+   (series fraccionadas). Solo donde el apoyo es claro; las variantes unilaterales usan el de su base */
+const SEC={'Press banca':['Tríceps','Hombro'],'Press banca con mancuernas':['Tríceps','Hombro'],'Press inclinado mancuernas':['Hombro','Tríceps'],
+ 'Fondos':['Pecho','Hombro'],'Press militar':['Tríceps'],'Press militar con mancuernas':['Tríceps'],
+ 'Dominadas':['Bíceps'],'Jalón al pecho':['Bíceps'],'Remo con barra':['Bíceps'],'Remo en polea':['Bíceps'],'Remo con mancuerna':['Bíceps'],
+ 'Pullover con mancuerna':['Pecho'],'Face pull':['Espalda'],'Pájaros con mancuernas':['Espalda']};
+const secOf=n=>SEC[isUni(n)?uniBase(n):n]||[];
 /* unilateral: el mismo ejercicio a una mano o una pierna, con su propio historial; las reps son por lado */
 const UNI=' unilateral';
 const MUSCLES=['Pecho','Espalda','Hombro','Bíceps','Tríceps','Pierna','Gemelo','Core','Otro'];
@@ -544,7 +551,7 @@ function weekRange(off){const d=parseD(today()),dow=(d.getDay()+6)%7,mon=new Dat
 function weekStats(off){
  const w=weekRange(off),all=sorted(),ss=all.filter(s=>s.date>=w.a&&s.date<=w.b),before=all.filter(s=>s.date<w.a);
  const mus={},done=new Set();let sets=0,vol=0,cmin=0;
- for(const s of ss)for(const e of s.ex||[]){if(isDone(e.n)){done.add(e.n);continue}if(isCardio(e.n)){cmin+=e.sets.reduce((a,x)=>a+x.r,0);continue}const m=info(e.n)[1];mus[m]=(mus[m]||0)+e.sets.length;sets+=e.sets.length;vol+=e.sets.reduce((a,x)=>a+x.w*x.r,0)}
+ for(const s of ss)for(const e of s.ex||[]){if(isDone(e.n)){done.add(e.n);continue}if(isCardio(e.n)){cmin+=e.sets.reduce((a,x)=>a+x.r,0);continue}const m=info(e.n)[1],k=e.sets.length;mus[m]=(mus[m]||0)+k;for(const o of secOf(e.n))if(o!==m)mus[o]=(mus[o]||0)+k/2;sets+=e.sets.length;vol+=e.sets.reduce((a,x)=>a+x.w*x.r,0)}
  const prs=[...new Map(ss.flatMap(prsFor).map(x=>[x.n,x])).values()];
  const up=[],down=[];
  for(const n of new Set(ss.flatMap(s=>(s.ex||[]).map(e=>e.n).filter(n=>!noStr(n))))){
@@ -564,8 +571,8 @@ function weekTips(p,c,pv){
  if(!cur&&c.ss.length<D)t.push(`Te faltaron ${D-c.ss.length} entreno${D-c.ss.length>1?'s':''}. Si te cuesta cumplir ${D} días, valora una rutina de ${Math.max(2,c.ss.length)}.`);
  if(!cur||c.ss.length>=D){
   const low=MAIN_M.filter(m=>(c.mus[m]||0)<mn),high=Object.keys(c.mus).filter(m=>c.mus[m]>mx);
-  if(low.length)t.push(`Poco volumen en ${low.map(m=>m.toLowerCase()+' ('+(c.mus[m]||0)+')').join(', ')}: añade series hasta acercarte a ${mn} por semana.`);
-  if(high.length)t.push(`Mucho volumen en ${high.map(m=>m.toLowerCase()+' ('+c.mus[m]+')').join(', ')}: más de ${mx} series semanales cuesta recuperarlas.`);
+  if(low.length)t.push(`Poco volumen en ${low.map(m=>m.toLowerCase()+' ('+fmtN(c.mus[m]||0)+')').join(', ')}: añade series hasta acercarte a ${mn} por semana.`);
+  if(high.length)t.push(`Mucho volumen en ${high.map(m=>m.toLowerCase()+' ('+fmtN(c.mus[m])+')').join(', ')}: más de ${mx} series semanales cuesta recuperarlas.`);
  }
  if(c.down.length>=2)t.push(`Bajaste en ${c.down.length} ejercicios (${c.down.slice(0,3).join(', ')}). Revisa sueño y comida; si se repite, haz una semana de descarga.`);
  if(c.avgW&&pv.avgW){
@@ -580,7 +587,7 @@ function weekTips(p,c,pv){
 function weekText(p,c,pv){
  const [mn,mx]=volRange(p);
  return [`Resumen semanal ${fmtD(c.w.a)} – ${fmtD(c.w.b)}`,`Entrenos: ${c.ss.length}/${dpw(p)} (${c.ss.map(s=>s.day).join(', ')||'—'})`,`Series: ${c.sets} (anterior ${pv.sets}). Volumen: ${Math.round(c.vol)} kg (anterior ${Math.round(pv.vol)})`,
-  `Series por músculo (objetivo ${mn}–${mx}): `+[...new Set([...MAIN_M,...Object.keys(c.mus)])].map(m=>`${m} ${c.mus[m]||0}`).join(', '),
+  `Series por músculo (objetivo ${mn}–${mx}): `+[...new Set([...MAIN_M,...Object.keys(c.mus)])].map(m=>`${m} ${fmtN(c.mus[m]||0)}`).join(', '),
   `Mejoras: ${c.up.join(', ')||'—'}`,`Bajadas: ${c.down.join(', ')||'—'}`,`Récords: ${c.prs.map(x=>x.n+' '+x.txt).join('; ')||'—'}`,
   `Peso medio: ${c.avgW?fmtN(c.avgW)+' kg':'—'} (anterior ${pv.avgW?fmtN(pv.avgW)+' kg':'—'})`,'',...weekTips(p,c,pv).map(x=>'- '+x)].join('\n');
 }
@@ -606,8 +613,8 @@ function vSem(p){
  </section>
  <section class="card"><h2>${cur?'Cómo vas':'Para la semana que viene'}</h2>${weekTips(p,c,pv).map(t=>`<div class="tip">${esc(t)}</div>`).join('')}</section>
  <section class="card"><h2>Series por músculo</h2>
-  <p class="mut">Series efectivas por grupo muscular. La franja punteada marca el objetivo de ${mn} a ${mx} por semana.</p>
-  ${ml.map(m=>{const n=c.mus[m]||0,col=n<mn?'var(--yel)':n>mx?'var(--red)':'var(--grn)';return `<div class="mbar"><span>${esc(m)}</span><div><i style="width:${n/scale*100}%;background:${col}"></i><em style="left:${mn/scale*100}%;width:${(mx-mn)/scale*100}%"></em></div><b>${n}</b></div>`}).join('')}
+  <p class="mut">Series efectivas por grupo muscular; los músculos que ayudan suman media serie (el press banca, por ejemplo, también cuenta para tríceps y hombro). La franja punteada marca el objetivo de ${mn} a ${mx} por semana.</p>
+  ${ml.map(m=>{const n=c.mus[m]||0,col=n<mn?'var(--yel)':n>mx?'var(--red)':'var(--grn)';return `<div class="mbar"><span>${esc(m)}</span><div><i style="width:${n/scale*100}%;background:${col}"></i><em style="left:${mn/scale*100}%;width:${(mx-mn)/scale*100}%"></em></div><b>${fmtN(n)}</b></div>`}).join('')}
  </section>
  <section class="card"><h2>Progreso de la semana</h2>
   <p><b style="color:var(--grn)">Mejoraste (${c.up.length}):</b> ${list(c.up,'ninguno todavía')}</p>
