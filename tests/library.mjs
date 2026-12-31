@@ -57,7 +57,21 @@ const bb60=await kg('Sentadilla búlgara con barra','60');
 if(!/60 kg: 20 por lado/.test(bb60))fail('barra libre 60 kg: cuenta la barra de 20, deberían ser 20 por lado: '+bb60);
 const db20=await kg('Sentadilla búlgara','20');
 if(db20)fail('las mancuernas no llevan calculadora de discos: '+db20);
+// las búlgaras se hacen siempre a una pierna: casillas de cada lado desde el principio y sin botón «Unilateral»
+for(const n of ['Sentadilla búlgara en multipower','Sentadilla búlgara con barra','Sentadilla búlgara']){
+ const c=card(n);
+ if(await c.locator('input[data-f=ri]').count()!==3||await c.locator('input[data-f=rd]').count()!==3)fail(n+': deberían salir las casillas de reps de cada lado');
+ if(!/reps izq\. \/ der\./.test(await head(n)))fail(n+': falta la cabecera de reps por lado');
+ if(await c.locator('button[data-a=uni]').count())fail(n+': no debería tener botón «Unilateral»');
+}
+{const c=card('Sentadilla búlgara en multipower');
+ for(let j=0;j<3;j++){await c.locator('input[data-f=ri]').nth(j).fill('10');await c.locator('input[data-f=w]').nth(j).fill('60')}
+ await c.locator('input[data-f=rd]').first().fill('8');}
 if(shots)await card('Sentadilla búlgara en multipower').screenshot({path:shots+'/multipower.png'});
+await pg.click('button[data-a=save]');
+await pg.waitForFunction(()=>JSON.parse(localStorage.getItem('gymapp-v1')).sessions.length>0);
+{const e=await pg.evaluate(()=>JSON.parse(localStorage.getItem('gymapp-v1')).sessions.at(-1).ex.find(x=>x.n==='Sentadilla búlgara en multipower'));
+ if(!e||JSON.stringify(e.sets[0])!=='{"w":60,"r":8,"lr":[10,8]}'||e.sets.length!==3)fail('búlgara en multipower guardada: '+JSON.stringify(e));}
 // 3) al crear un ejercicio propio se puede elegir multipower
 // (el entreno libre se descarta al salir; no hace falta guardarlo)
 await pg.click('nav button[data-t=plan]');

@@ -84,7 +84,11 @@ const SEC={'Press banca':['Tríceps','Hombro'],'Press banca con mancuernas':['Tr
  'Remo en polea agarre ancho':['Bíceps'],'Remo con pecho apoyado con mancuernas':['Bíceps'],
  'Press militar en multipower':['Tríceps'],'Press de hombro en máquina':['Tríceps'],'Press Arnold':['Tríceps'],'Remo al mentón con barra':['Espalda'],
  'Pájaros en máquina':['Espalda'],'Pájaros en polea':['Espalda'],'Fondos asistidos en máquina':['Pecho','Hombro'],'Press cerrado en multipower':['Pecho','Hombro']};
-const secOf=n=>SEC[isUni(n)?uniBase(n):n]||[];
+const secOf=n=>SEC[uniBase(n)]||[];
+/* ejercicios que siempre se hacen a una pierna o a un brazo: 'l' en la 4.ª posición de LIB.
+   Vienen con las casillas de reps de cada lado y sin botón «Unilateral» */
+for(const n of ['Sentadilla búlgara','Sentadilla búlgara con barra','Sentadilla búlgara en multipower','Zancadas','Zancadas con mancuernas','Zancadas con barra',
+ 'Zancadas en multipower','Zancadas caminando con mancuernas','Subidas al cajón con mancuernas','Remo con mancuerna','Curl concentrado'])LIB[n][3]='l';
 /* unilateral: el mismo ejercicio a una mano o una pierna, con su propio historial; las reps son por lado */
 const UNI=' unilateral';
 const MUSCLES=['Pecho','Espalda','Hombro','Bíceps','Tríceps','Pierna','Gemelo','Core','Otro'];
@@ -355,13 +359,17 @@ const isLoad=n=>isBar(n)||isSmith(n);
 /* perfil con el que se calculan los discos de un ejercicio (sin barra en el multipower) */
 const pFor=(n,p)=>isSmith(n)?{...p,smith:true}:p;
 const isDb=n=>info(n)[2]==='m';
-const isUni=n=>info(n)[3]==='u';
+/* isUni: se apuntan las reps de cada lado (variante « unilateral» o ejercicio que siempre es a un lado);
+   isVar: solo la variante « unilateral» de un ejercicio a dos lados, con su propio historial */
+const isUni=n=>{const x=info(n)[3];return x==='u'||x==='l'};
+const isVar=n=>info(n)[3]==='u';
+const isSide=n=>info(n)[3]==='l';
 /* unilateral: cada serie guarda las reps de cada lado en lr [izquierda, derecha]; r es el lado más flojo,
    que es el que manda para la progresión, los récords y el 1RM estimado */
 const repTxt=x=>Array.isArray(x.lr)?x.lr.map(fmtN).join('/'):fmtN(x.r);
 function sideR(x){const a=num(x.ri),b=num(x.rd),v=[a,b].filter(y=>y>0);return v.length?Math.min(...v):''}
 const saveSet=(x,uni)=>{if(uni&&(num(x.ri)>0||num(x.rd)>0)){const a=num(x.ri)??0,b=num(x.rd)??0;return {w:num(x.w)??0,r:sideR(x),lr:[a,b]}}return {w:num(x.w)??0,r:num(x.r)}};
-const uniBase=n=>isUni(n)?n.slice(0,-UNI.length):n;
+const uniBase=n=>isVar(n)?n.slice(0,-UNI.length):n;
 const isCardio=n=>info(n)[0]==='k';
 const isDone=n=>info(n)[0]==='h';
 const noStr=n=>isCardio(n)||isDone(n);
@@ -522,7 +530,7 @@ function suggest(name,sc){
   const km=l.sets.reduce((a,x)=>a+x.w,0);
   return {w:null,r:Math.min(sc.hi,Math.max(sc.lo,min)),k:'cardio',txt:`La última vez (${fmtD(l.date)}): ${fmtN(min)} min${km>0?', '+fmtN(km)+' km':''}. Iguálalo o suma 1–2 minutos o algo más de distancia.`};
  }
- if(!h.length&&isUni(name)){const bh=hist(uniBase(name));if(bh.length){const top=Math.max(...bh.at(-1).sets.map(x=>x.w));if(top>0){const w=isDb(name)?top:r05(top/2);return {w,r:sc.hi,k:'new',txt:isDb(name)?`Primera vez a una mano: prueba con la misma mancuerna que a dos manos (${fmtN(w)} kg) y haz las reps de cada lado.`:`Primera vez a una mano: empieza con la mitad del peso que mueves con los dos lados (${fmtN(w)} kg) y haz las reps de cada lado.`}}}}
+ if(!h.length&&isVar(name)){const bh=hist(uniBase(name));if(bh.length){const top=Math.max(...bh.at(-1).sets.map(x=>x.w));if(top>0){const w=isDb(name)?top:r05(top/2);return {w,r:sc.hi,k:'new',txt:isDb(name)?`Primera vez a una mano: prueba con la misma mancuerna que a dos manos (${fmtN(w)} kg) y haz las reps de cada lado.`:`Primera vez a una mano: empieza con la mitad del peso que mueves con los dos lados (${fmtN(w)} kg) y haz las reps de cada lado.`}}}}
  if(!h.length&&info(name)[1]==='Core')return {w:null,r:sc.hi,k:'new',txt:`Primera vez: si lo haces sin peso, deja «kg» vacío y apunta solo las reps (entre ${sc.lo} y ${sc.hi}). Si usas disco o polea, pon el peso.`};
  if(!h.length)return {w:null,r:sc.hi,k:'new',txt:`Primera vez: elige un peso con el que acabes cada serie a 2–3 reps del fallo, entre ${sc.lo} y ${sc.hi} reps.`};
  const last=h.at(-1).sets,top=Math.max(...last.map(s=>s.w)),maxR=Math.max(...last.map(s=>s.r));
@@ -793,7 +801,7 @@ function exPicker(id,groups,{head='',attrs=''}={}){
 function swapOpts(n){
  const m=info(n)[1],k=knownEx().filter(x=>x!==n&&!draft.ex.some(e=>e.n===x)).sort((a,b)=>a.localeCompare(b,'es'));
  const used=new Set([n,...draft.ex.map(e=>e.n)]),db=(ALT[uniBase(n)]||[]).filter(x=>!used.has(x));
- const vr=noStr(n)?[]:[isUni(n)?uniBase(n):n+UNI].filter(x=>!used.has(x));
+ const vr=noStr(n)||isSide(n)?[]:[isVar(n)?uniBase(n):n+UNI].filter(x=>!used.has(x));
  const rest=k.filter(x=>!db.includes(x)&&!vr.includes(x));
  const same=rest.filter(x=>info(x)[1]===m);return {db,vr,same,other:rest.filter(x=>info(x)[1]!==m)};
 }
@@ -801,7 +809,7 @@ function swapOpts(n){
 const canKeep=(n,p)=>draft.day!=='Libre'&&plan(p).some(d=>d.name===draft.day&&d.ex.some(x=>x.n===n))&&(isCustom()||!(S.routine&&S.routine.days&&S.routine.days.length));
 function swapPanel(e,p){
  const o=swapOpts(e.n);
- return `<div class="xedit"><label>Cambiar ${esc(e.n)} por${exPicker('swapSel',[['Con mancuernas',o.db],[isUni(e.n)?'Con los dos lados':'Unilateral (reps por lado)',o.vr],[info(e.n)[1],o.same],...byMus(o.other).map(([m,l])=>[m==='Otro'?'Otros':m,l])])}</label>
+ return `<div class="xedit"><label>Cambiar ${esc(e.n)} por${exPicker('swapSel',[['Con mancuernas',o.db],[isVar(e.n)?'Con los dos lados':'Unilateral (reps por lado)',o.vr],[info(e.n)[1],o.same],...byMus(o.other).map(([m,l])=>[m==='Otro'?'Otros':m,l])])}</label>
   ${canKeep(e.n,p)?`<label>Cuánto tiempo<select id="swapKeep"><option value="0">Solo hoy</option><option value="1">Desde hoy, también en la rutina${isCustom()?'':' (tu plan pasa a ser «Mi rutina»)'}</option></select></label>`:''}
   <p class="mut">${e.sets.some(s=>String(s.r??'').trim())?`Las series que ya has hecho se quedan en ${esc(e.n)}; las que faltan pasan al ejercicio nuevo`:'Mantiene las series y el rango de reps de este hueco'}${e.sc?': '+e.sc.sets+'×'+e.sc.lo+'–'+e.sc.hi:''}.</p>
   <div class="row"><button class="btn sm" data-a="swapok">Cambiar</button><button class="btn ghost sm" data-a="swapclose">Cancelar</button></div></div>`;
@@ -862,7 +870,7 @@ function vHoy(p){
    <div class="sets pv"><span></span><span class="mut">Anterior</span><span class="mut" style="text-align:center">${cd?cMet(e.n):isDb(e.n)?'kg c/u':isSmith(e.n)?'kg discos':'kg'}</span><span class="mut" style="text-align:center">${cd?'min':isUni(e.n)?'reps izq. / der.':'reps'}</span><span></span>
    ${e.sets.map((s,j)=>{const q=ls&&ls.sets[j];return `<span class="n">${j+1}</span><span class="prev">${q?(cd?esc(cTxt(e.n,q)):esc(fmtN(q.w))+'×'+esc(repTxt(q))):'—'}</span><input inputmode="decimal" data-f="w" data-j="${j}" value="${esc(s.w)}" placeholder="${cd?'opcional':esc(sg.w??'kg')}" aria-label="${cd?(cMet(e.n)==='nivel'?'Nivel':'Kilómetros'):'Peso'} serie ${j+1}">${isUni(e.n)?`<span class="lr"><input inputmode="numeric" data-f="ri" data-j="${j}" value="${esc(s.ri??'')}" placeholder="${esc(sg.r)}" aria-label="Reps lado izquierdo, serie ${j+1}"><input inputmode="numeric" data-f="rd" data-j="${j}" value="${esc(s.rd??'')}" placeholder="${esc(sg.r)}" aria-label="Reps lado derecho, serie ${j+1}"></span>`:`<input inputmode="${cd?'decimal':'numeric'}" data-f="r" data-j="${j}" value="${esc(s.r)}" placeholder="${esc(sg.r)}" aria-label="${cd?'Minutos':'Reps'} serie ${j+1}">`}<button class="x" data-a="rmset" data-j="${j}" aria-label="Quitar serie">×</button>`}).join('')}
    </div>${undoBar(e)}
-   <div class="row" style="margin-top:8px"><button class="btn ghost sm" data-a="addset">+ ${cd?'Bloque':'Serie'}</button>${cd?'':`<button class="btn ghost sm" data-a="rest">Descanso ${esc(fmtN(restFor(e.n,p)/60))} min</button>`}<button class="btn ghost sm" data-a="swap" aria-expanded="${swapI===i}">Cambiar</button>${cd?'':`<button class="btn ghost sm" data-a="uni" aria-pressed="${isUni(e.n)}">${isUni(e.n)?'Con los dos lados':'Unilateral'}</button>`}<button class="btn ghost sm" data-a="note" aria-expanded="${noteI===i}">${(S.notes||{})[e.n]?'Editar nota':'Nota'}</button><button class="btn ghost sm" data-a="rmex">Quitar</button></div>
+   <div class="row" style="margin-top:8px"><button class="btn ghost sm" data-a="addset">+ ${cd?'Bloque':'Serie'}</button>${cd?'':`<button class="btn ghost sm" data-a="rest">Descanso ${esc(fmtN(restFor(e.n,p)/60))} min</button>`}<button class="btn ghost sm" data-a="swap" aria-expanded="${swapI===i}">Cambiar</button>${cd||isSide(e.n)?'':`<button class="btn ghost sm" data-a="uni" aria-pressed="${isVar(e.n)}">${isVar(e.n)?'Con los dos lados':'Unilateral'}</button>`}<button class="btn ghost sm" data-a="note" aria-expanded="${noteI===i}">${(S.notes||{})[e.n]?'Editar nota':'Nota'}</button><button class="btn ghost sm" data-a="rmex">Quitar</button></div>
   </div>`;
  });
  const rm=lastRm(),none=!draft.ex.length;if(rm)exCards.splice(rm.i,0,undoRmBar(rm));
@@ -1263,7 +1271,7 @@ app.addEventListener('click',async e=>{
  if(a==='swapclose'){swapI=-1;render()}
  if(a==='done'){const on=draft.ex[i].sets.some(x=>num(x.r)>0);draft.ex[i].sets=[{w:'',r:on?'':'1'}];saveDraft();render();return}
  if(a==='uni'){
-  const old=draft.ex[i],n=isUni(old.n)?uniBase(old.n):old.n+UNI;
+  const old=draft.ex[i];if(isSide(old.n))return;const n=isVar(old.n)?uniBase(old.n):old.n+UNI;
   if(draft.ex.some((e,j)=>j!==i&&e.n===n))return;
   const sg=suggest(n,old.sc||schemeFor(old.n,p));
   draft.ex[i]={...old,n,sets:old.sets.map(x=>({w:x.w===''||x.w===sg.w||x.w===suggest(old.n,old.sc||schemeFor(old.n,p)).w?(sg.w??''):x.w,...(isUni(n)?{r:x.r,ri:x.r,rd:x.r}:{r:x.ri!=null||x.rd!=null?String(sideR(x)):x.r})}))};
