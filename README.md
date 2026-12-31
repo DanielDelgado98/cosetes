@@ -4,6 +4,8 @@ App web instalable (PWA) para registrar entrenamientos de gimnasio: series, peso
 
 En la pantalla de entrenar muestra lo que hiciste la última vez en cada serie, los discos que hay que poner por lado (según la barra y los discos que configures en Perfil) y series de calentamiento automáticas para los ejercicios básicos. Cada ejercicio puede llevar una nota que se guarda y se vuelve a mostrar la próxima vez, y se puede cambiar por otro (solo hoy o también en la rutina). Las rutinas se comparten con un enlace que lleva la rutina dentro, sin servidor.
 
+Trae unos 130 ejercicios, con un buscador que no distingue acentos y entiende otros nombres (por ejemplo «smith» para el multipower). El peso se apunta según el material: con barra libre cuenta la barra; en el multipower o una máquina de discos, solo los discos; con mancuernas, el peso de cada una; en máquinas y poleas, la carga que marcan.
+
 Sin dependencias ni paso de compilación: HTML, CSS y JavaScript. La copia en la nube usa Supabase directamente por HTTP, sin librería.
 
 ## Estructura
@@ -25,6 +27,7 @@ Sin dependencias ni paso de compilación: HTML, CSS y JavaScript. La copia en la
 | `tests/cardio.mjs` | Cardio en minutos y km, escaladora por bloques con nivel, circuito de abdomen que solo se marca y abdominales sin peso |
 | `tests/equip.mjs` | Equivalentes con mancuernas y modo unilateral |
 | `tests/draft.mjs` | El entreno a medias no se pierde ni cambia de fecha |
+| `tests/library.mjs` | Buscador de ejercicios y peso según el material (barra libre, multipower, mancuernas) |
 
 ## Datos
 
@@ -56,6 +59,7 @@ node tests/features.mjs
 node tests/cardio.mjs
 node tests/equip.mjs
 node tests/draft.mjs
+node tests/library.mjs
 ```
 
 ## Publicar
