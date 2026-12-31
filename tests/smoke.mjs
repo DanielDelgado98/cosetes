@@ -94,7 +94,15 @@ await pg.waitForSelector('text=Fuerza por ejercicio');
 if(!(await pg.locator('#cEx polyline').count()))fail('no se dibuja la gráfica');
 if(shots)await pg.screenshot({path:shots+'/prog.png'});
 await pg.click('nav button[data-t=sem]');await pg.waitForSelector('text=Series por músculo');
-if(shots)await pg.screenshot({path:shots+'/sem.png'});
+// los músculos que ayudan se muestran aparte como series indirectas: el press banca de la semana aparece en tríceps como «+N», sin sumar al número
+{const st=await pg.evaluate(()=>{const S=JSON.parse(localStorage.getItem('gymapp-v1'));const bar=m=>[...document.querySelectorAll('.mbar')].find(b=>b.querySelector('span').textContent===m)?.querySelector('b').textContent;
+ const d=new Date(),mon=new Date(d.getFullYear(),d.getMonth(),d.getDate()-(d.getDay()+6)%7),iso=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');
+ const ex=S.sessions.filter(s=>s.date>=iso(mon)).flatMap(s=>s.ex);const n=k=>ex.filter(e=>e.n===k).reduce((a,e)=>a+e.sets.length,0);
+ return {bench:n('Press banca'),tri:n('Extensión tríceps polea')+n('Press francés')+n('Fondos'),bar:bar('Tríceps')}});
+ const want=st.tri+'+'+st.bench;
+ if(!st.bench)fail('la prueba necesita press banca esta semana');
+ if(st.bar!==want)fail('tríceps debería mostrar sus series directas y aparte las indirectas del press banca: '+JSON.stringify(st)+' esperado '+want);}
+if(shots){await pg.screenshot({path:shots+'/sem.png'});await pg.locator('.card:has(.mbar)').screenshot({path:shots+'/musculos.png'})}
 // exportar → borrar todo → importar
 await pg.click('nav button[data-t=perfil]');
 const [dl]=await Promise.all([pg.waitForEvent('download'),pg.click('button[data-a=export]')]);
