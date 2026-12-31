@@ -38,8 +38,8 @@ const ALT={'Press banca':['Press banca con mancuernas'],'Aperturas en polea':['A
  'Sentadilla':['Sentadilla goblet','Sentadilla búlgara'],'Prensa':['Sentadilla goblet','Sentadilla búlgara'],'Extensión de cuádriceps':['Sentadilla búlgara','Sentadilla goblet'],
  'Peso muerto rumano':['Peso muerto rumano con mancuernas'],'Curl femoral':['Peso muerto rumano con mancuernas'],'Hip thrust':['Sentadilla búlgara'],'Gemelos de pie':['Gemelos con mancuernas'],
  'Curl con barra':['Curl con mancuernas'],'Press francés':['Extensión tríceps con mancuerna'],'Extensión tríceps polea':['Extensión tríceps con mancuerna','Patada de tríceps'],'Crunch en polea':['Crunch']};
-/* músculos que trabajan como apoyo: cada serie les cuenta media en «Series por músculo»
-   (series fraccionadas). Solo donde el apoyo es claro; las variantes unilaterales usan el de su base */
+/* músculos que trabajan como apoyo. En «Series por músculo» se muestran aparte, como trabajo indirecto,
+   y no cuentan para el objetivo semanal. Solo donde el apoyo es claro; las variantes unilaterales usan el de su base */
 const SEC={'Press banca':['Tríceps','Hombro'],'Press banca con mancuernas':['Tríceps','Hombro'],'Press inclinado mancuernas':['Hombro','Tríceps'],
  'Fondos':['Pecho','Hombro'],'Press militar':['Tríceps'],'Press militar con mancuernas':['Tríceps'],
  'Dominadas':['Bíceps'],'Jalón al pecho':['Bíceps'],'Remo con barra':['Bíceps'],'Remo en polea':['Bíceps'],'Remo con mancuerna':['Bíceps'],
@@ -550,8 +550,8 @@ const MAIN_M=['Pecho','Espalda','Hombro','Bíceps','Tríceps','Pierna'];
 function weekRange(off){const d=parseD(today()),dow=(d.getDay()+6)%7,mon=new Date(d.getFullYear(),d.getMonth(),d.getDate()-dow+7*off),sun=new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+6);return {a:ds(mon),b:ds(sun)}}
 function weekStats(off){
  const w=weekRange(off),all=sorted(),ss=all.filter(s=>s.date>=w.a&&s.date<=w.b),before=all.filter(s=>s.date<w.a);
- const mus={},done=new Set();let sets=0,vol=0,cmin=0;
- for(const s of ss)for(const e of s.ex||[]){if(isDone(e.n)){done.add(e.n);continue}if(isCardio(e.n)){cmin+=e.sets.reduce((a,x)=>a+x.r,0);continue}const m=info(e.n)[1],k=e.sets.length;mus[m]=(mus[m]||0)+k;for(const o of secOf(e.n))if(o!==m)mus[o]=(mus[o]||0)+k/2;sets+=e.sets.length;vol+=e.sets.reduce((a,x)=>a+x.w*x.r,0)}
+ const mus={},ind={},done=new Set();let sets=0,vol=0,cmin=0;
+ for(const s of ss)for(const e of s.ex||[]){if(isDone(e.n)){done.add(e.n);continue}if(isCardio(e.n)){cmin+=e.sets.reduce((a,x)=>a+x.r,0);continue}const m=info(e.n)[1],k=e.sets.length;mus[m]=(mus[m]||0)+k;for(const o of secOf(e.n))if(o!==m)ind[o]=(ind[o]||0)+k;sets+=e.sets.length;vol+=e.sets.reduce((a,x)=>a+x.w*x.r,0)}
  const prs=[...new Map(ss.flatMap(prsFor).map(x=>[x.n,x])).values()];
  const up=[],down=[];
  for(const n of new Set(ss.flatMap(s=>(s.ex||[]).map(e=>e.n).filter(n=>!noStr(n))))){
@@ -561,7 +561,7 @@ function weekStats(off){
  }
  const wk=S.weights.filter(x=>x.date>=w.a&&x.date<=w.b).map(x=>x.kg);
  const dn=ss.filter(s=>(s.ex||[]).some(e=>isDone(e.n))).length;
- return {w,ss,sets,vol,cmin,dn,mus,prs,up,down,avgW:wk.length?wk.reduce((a,b)=>a+b,0)/wk.length:null,days:new Set(ss.map(s=>(parseD(s.date).getDay()+6)%7))};
+ return {w,ss,sets,vol,cmin,dn,mus,ind,prs,up,down,avgW:wk.length?wk.reduce((a,b)=>a+b,0)/wk.length:null,days:new Set(ss.map(s=>(parseD(s.date).getDay()+6)%7))};
 }
 const volRange=p=>p.goal==='fue'?[6,15]:[10,20];
 function weekTips(p,c,pv){
@@ -594,7 +594,7 @@ function weekText(p,c,pv){
 function vSem(p){
  const c=weekStats(wkOff),pv=weekStats(wkOff-1),D=dpw(p),cur=wkOff===0,[mn,mx]=volRange(p);
  const pct=(a,b)=>b?`${a>=b?'+':''}${Math.round((a-b)/b*100)} % vs anterior`:'sin datos previos';
- const ml=[...MAIN_M,...Object.keys(c.mus).filter(m=>!MAIN_M.includes(m))],scale=Math.max(mx+4,...Object.values(c.mus));
+ const ml=[...MAIN_M,...Object.keys(c.mus).filter(m=>!MAIN_M.includes(m))],scale=Math.max(mx+4,...ml.map(m=>(c.mus[m]||0)+(c.ind[m]||0)));
  const dow=(parseD(today()).getDay()+6)%7;
  const list=(arr,empty)=>arr.length?arr.map(esc).join(', '):`<span class="mut">${empty}</span>`;
  return `<section class="card">
@@ -613,8 +613,8 @@ function vSem(p){
  </section>
  <section class="card"><h2>${cur?'Cómo vas':'Para la semana que viene'}</h2>${weekTips(p,c,pv).map(t=>`<div class="tip">${esc(t)}</div>`).join('')}</section>
  <section class="card"><h2>Series por músculo</h2>
-  <p class="mut">Series efectivas por grupo muscular; los músculos que ayudan suman media serie (el press banca, por ejemplo, también cuenta para tríceps y hombro). La franja punteada marca el objetivo de ${mn} a ${mx} por semana.</p>
-  ${ml.map(m=>{const n=c.mus[m]||0,col=n<mn?'var(--yel)':n>mx?'var(--red)':'var(--grn)';return `<div class="mbar"><span>${esc(m)}</span><div><i style="width:${n/scale*100}%;background:${col}"></i><em style="left:${mn/scale*100}%;width:${(mx-mn)/scale*100}%"></em></div><b>${fmtN(n)}</b></div>`}).join('')}
+  <p class="mut">Series directas por grupo muscular. En claro y con «+», el trabajo indirecto (el press banca ayuda a tríceps y hombro): solo como referencia, no cuenta para el objetivo. La franja punteada marca el objetivo de ${mn} a ${mx} por semana.</p>
+  ${ml.map(m=>{const n=c.mus[m]||0,x=c.ind[m]||0,col=n<mn?'var(--yel)':n>mx?'var(--red)':'var(--grn)';return `<div class="mbar"><span>${esc(m)}</span><div><i style="width:${n/scale*100}%;background:${col}"></i>${x?`<i class="ind" style="left:${n/scale*100}%;width:${x/scale*100}%;background:${col}"></i>`:''}<em style="left:${mn/scale*100}%;width:${(mx-mn)/scale*100}%"></em></div><b>${n}${x?`<small class="mut" title="Series indirectas">+${x}</small>`:''}</b></div>`}).join('')}
  </section>
  <section class="card"><h2>Progreso de la semana</h2>
   <p><b style="color:var(--grn)">Mejoraste (${c.up.length}):</b> ${list(c.up,'ninguno todavía')}</p>
